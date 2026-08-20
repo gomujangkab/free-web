@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DJ's Kitchen">
+  <rect width="64" height="64" fill="#12181B"/>
+  <path d="M26 16v10M38 16v10" stroke="#EEF1F2" stroke-width="4.5" stroke-linecap="round"/>
+  <rect x="11" y="34" width="42" height="5" fill="#B02D19"/>
+  <path d="M15 39a17 17 0 0 0 34 0z" fill="#EEF1F2"/>
+</svg>
