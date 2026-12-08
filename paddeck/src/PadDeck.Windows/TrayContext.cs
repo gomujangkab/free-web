@@ -1,0 +1,144 @@
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using Microsoft.Win32;
+using PadDeck.Core;
+
+namespace PadDeck.Windows;
+
+/// <summary>The notification-area icon and its menu. The app has no main window.</summary>
+internal sealed class TrayContext : ApplicationContext
+{
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunValue = "PadDeck";
+
+    private readonly ConfigStore _config;
+    private readonly DeviceStore _devices;
+    private readonly PairingManager _pairing;
+    private readonly int _port;
+    private readonly string _dataDir;
+    private readonly NotifyIcon _icon;
+    private readonly Icon _image;
+    private readonly ToolStripMenuItem _unpairItem;
+    private readonly ToolStripMenuItem _autostartItem;
+    private StatusForm? _status;
+
+    public TrayContext(ConfigStore config, DeviceStore devices, PairingManager pairing, int port, string dataDir)
+    {
+        _config = config;
+        _devices = devices;
+        _pairing = pairing;
+        _port = port;
+        _dataDir = dataDir;
+        _image = DrawIcon();
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("연결 정보 / 페어링 코드", null, (_, _) => ShowStatus());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("버튼 설정 파일 열기", null, (_, _) => Open("notepad.exe", "\"" + _config.Path + "\""));
+        menu.Items.Add("설정 폴더 열기", null, (_, _) => Open(_dataDir, ""));
+        _unpairItem = new ToolStripMenuItem("페어링된 기기 모두 해제", null, (_, _) => UnpairAll());
+        menu.Items.Add(_unpairItem);
+        _autostartItem = new ToolStripMenuItem("Windows 시작 시 자동 실행", null, (_, _) => ToggleAutostart());
+        menu.Items.Add(_autostartItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("종료", null, (_, _) => ExitThread());
+        menu.Opening += (_, _) =>
+        {
+            _unpairItem.Text = $"페어링된 기기 모두 해제 ({_devices.Count}대)";
+            _unpairItem.Enabled = _devices.Count > 0;
+            _autostartItem.Checked = IsAutostart();
+        };
+
+        _icon = new NotifyIcon
+        {
+            Icon = _image,
+            Text = "PadDeck",
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
+
+        // Nothing paired yet: show the address and code straight away.
+        if (_devices.Count == 0) ShowStatus();
+    }
+
+    private void ShowStatus()
+    {
+        if (_status == null || _status.IsDisposed)
+        {
+            _status = new StatusForm(_config, _devices, _pairing, _port) { Icon = _image };
+            _status.Show();
+        }
+        if (_status.WindowState == FormWindowState.Minimized) _status.WindowState = FormWindowState.Normal;
+        _status.Activate();
+    }
+
+    private void UnpairAll()
+    {
+        var answer = MessageBox.Show(
+            $"페어링된 기기 {_devices.Count}대를 모두 해제할까요?\n다시 쓰려면 코드를 새로 입력해야 합니다.",
+            "PadDeck", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
+        if (answer == DialogResult.OK) _devices.Clear();
+    }
+
+    private static bool IsAutostart()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return key?.GetValue(RunValue) != null;
+    }
+
+    private static void ToggleAutostart()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (key.GetValue(RunValue) != null) key.DeleteValue(RunValue, false);
+        else if (Environment.ProcessPath is { } exe) key.SetValue(RunValue, "\"" + exe + "\"");
+    }
+
+    private static void Open(string file, string args)
+    {
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo { FileName = file, Arguments = args, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "PadDeck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private static Icon DrawIcon()
+    {
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+            using var back = new SolidBrush(Color.FromArgb(34, 42, 53));
+            g.FillRectangle(back, 1, 1, 30, 30);
+            using var blue = new SolidBrush(Color.FromArgb(59, 130, 246));
+            using var light = new SolidBrush(Color.FromArgb(238, 242, 246));
+            g.FillRectangle(blue, 5, 5, 10, 10);
+            g.FillRectangle(light, 17, 5, 10, 10);
+            g.FillRectangle(light, 5, 17, 10, 10);
+            g.FillRectangle(light, 17, 17, 10, 10);
+        }
+        return Icon.FromHandle(bmp.GetHicon());
+    }
+
+    protected override void ExitThreadCore()
+    {
+        _icon.Visible = false;
+        _status?.Close();
+        base.ExitThreadCore();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _icon.Dispose();
+            _image.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

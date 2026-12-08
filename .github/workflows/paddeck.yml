@@ -1,0 +1,42 @@
+name: PadDeck (Windows build)
+
+on:
+  push:
+    paths:
+      - 'paddeck/**'
+      - '.github/workflows/paddeck.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: paddeck
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Test
+        run: dotnet test tests/PadDeck.Tests -c Release
+      - name: Publish single-file exe
+        run: >
+          dotnet publish src/PadDeck.Windows -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+      - name: Self-test against real Windows APIs
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'selftest.txt'
+          $p = Start-Process -FilePath publish\PadDeck.exe -ArgumentList '--selftest', $report -Wait -PassThru
+          Get-Content $report
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PadDeck-windows-x64
+          path: paddeck/publish/PadDeck.exe
+          if-no-files-found: error

@@ -1,0 +1,89 @@
+using PadDeck.Core;
+
+namespace PadDeck.Windows;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args.Length >= 2 && args[0] == "--selftest") return SelfTest(args[1]);
+        Run();
+        return 0;
+    }
+
+    /// <summary>
+    /// Used by the build pipeline: touches the real Windows APIs once and writes what
+    /// happened to a file (a windowed app has no console). Changes nothing on the PC.
+    /// </summary>
+    private static int SelfTest(string reportPath)
+    {
+        var lines = new List<string>();
+        var ok = true;
+        try
+        {
+            var sys = new WindowsActions();
+            lines.Add("volume=" + (sys.GetVolume()?.ToString() ?? "none"));
+            lines.Add("muted=" + (sys.GetMuted()?.ToString() ?? "none"));
+            lines.Add("micMuted=" + (sys.GetMicMuted()?.ToString() ?? "none"));
+
+            var dir = Path.Combine(Path.GetTempPath(), "paddeck-selftest-" + Guid.NewGuid().ToString("N"));
+            var config = new ConfigStore(Path.Combine(dir, "config.json"));
+            var server = Task.Run(() => PadServer.StartAsync(config, new DeviceStore(Path.Combine(dir, "devices.json")),
+                new PairingManager(), sys, port: 0)).GetAwaiter().GetResult();
+            using (var http = new HttpClient())
+            {
+                var page = http.GetStringAsync($"http://127.0.0.1:{server.Port}/").GetAwaiter().GetResult();
+                var state = http.GetAsync($"http://127.0.0.1:{server.Port}/api/state").GetAwaiter().GetResult();
+                lines.Add("page=" + (page.Contains("app.js") ? "ok" : "bad"));
+                lines.Add("unpaired-state=" + (int)state.StatusCode);
+                ok = page.Contains("app.js") && (int)state.StatusCode == 401;
+            }
+            Task.Run(async () => await server.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
+            lines.Add("addresses=" + NetInfo.LocalAddresses().Count);
+        }
+        catch (Exception ex)
+        {
+            ok = false;
+            lines.Add("exception=" + ex);
+        }
+        lines.Add(ok ? "RESULT ok" : "RESULT failed");
+        File.WriteAllLines(reportPath, lines);
+        return ok ? 0 : 1;
+    }
+
+    private static void Run()
+    {
+        using var single = new Mutex(true, @"Local\PadDeck.SingleInstance", out var first);
+        if (!first)
+        {
+            MessageBox.Show("PadDeck이 이미 실행 중입니다. 작업 표시줄 오른쪽 아이콘을 확인하세요.", "PadDeck",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        ApplicationConfiguration.Initialize();
+
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PadDeck");
+        var config = new ConfigStore(Path.Combine(dir, "config.json"));
+        var devices = new DeviceStore(Path.Combine(dir, "devices.json"));
+        var pairing = new PairingManager();
+
+        PadServer server;
+        try
+        {
+            // Started on a worker thread so the UI thread's message loop is never blocked on it.
+            server = Task.Run(() => PadServer.StartAsync(config, devices, pairing, new WindowsActions(), config.Current.Port))
+                .GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("서버를 시작하지 못했습니다.\n\n" + ex.Message, "PadDeck", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        using var tray = new TrayContext(config, devices, pairing, server.Port, dir);
+        Application.Run(tray);
+        Task.Run(async () => await server.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
+    }
+}
