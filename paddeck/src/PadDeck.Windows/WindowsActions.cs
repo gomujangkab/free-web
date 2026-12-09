@@ -54,7 +54,7 @@ internal sealed class WindowsActions : ISystemActions
         if (inputs.Count == 0) return;
         var sent = SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
         if (sent != inputs.Count)
-            throw new InvalidOperationException("키 입력을 보낼 수 없습니다 (관리자 권한으로 실행된 창에는 입력이 막힙니다).");
+            throw new InvalidOperationException(Lang.L("키 입력을 보낼 수 없습니다 (관리자 권한으로 실행된 창에는 입력이 막힙니다).", "Keys could not be sent (windows running as administrator do not accept them)."));
     }
 
     public void SendMediaKey(MediaKey key)
@@ -125,7 +125,7 @@ internal sealed class WindowsActions : ISystemActions
     public void NextOutputDevice()
     {
         var devices = OutputDevices();
-        if (devices.Count < 2) throw new InvalidOperationException("바꿀 수 있는 다른 출력 장치가 없습니다.");
+        if (devices.Count < 2) throw new InvalidOperationException(Lang.L("바꿀 수 있는 다른 출력 장치가 없습니다.", "There is no other output device to switch to."));
         var current = DefaultOutput()?.Id;
         var index = devices.FindIndex(d => d.Id == current);
         SetDefaultOutput(devices[(index + 1) % devices.Count].Id);

@@ -79,7 +79,7 @@ public sealed class WeatherService
 
     public async Task<List<Place>> Search(string query)
     {
-        var url = "https://geocoding-api.open-meteo.com/v1/search?count=6&language=ko&name=" + Uri.EscapeDataString(query);
+        var url = "https://geocoding-api.open-meteo.com/v1/search?count=6&language=" + Lang.Current + "&name=" + Uri.EscapeDataString(query);
         using var doc = JsonDocument.Parse(await _http.GetStringAsync(url));
         var places = new List<Place>();
         if (!doc.RootElement.TryGetProperty("results", out var results)) return places;
@@ -97,17 +97,17 @@ public sealed class WeatherService
     /// <summary>WMO weather code to words and a symbol.</summary>
     public static (string Text, string Icon) Describe(int code) => code switch
     {
-        0 => ("맑음", "☀"),
-        1 => ("대체로 맑음", "☀"),
-        2 => ("구름 조금", "⛅"),
-        3 => ("흐림", "☁"),
-        45 or 48 => ("안개", "☁"),
-        >= 51 and <= 57 => ("이슬비", "☂"),
-        >= 61 and <= 67 => ("비", "☂"),
-        >= 71 and <= 77 => ("눈", "❄"),
-        >= 80 and <= 82 => ("소나기", "☂"),
-        85 or 86 => ("눈", "❄"),
-        >= 95 => ("뇌우", "⚡"),
+        0 => (Lang.L("맑음", "Clear"), "☀"),
+        1 => (Lang.L("대체로 맑음", "Mostly clear"), "☀"),
+        2 => (Lang.L("구름 조금", "Partly cloudy"), "⛅"),
+        3 => (Lang.L("흐림", "Cloudy"), "☁"),
+        45 or 48 => (Lang.L("안개", "Fog"), "☁"),
+        >= 51 and <= 57 => (Lang.L("이슬비", "Drizzle"), "☂"),
+        >= 61 and <= 67 => (Lang.L("비", "Rain"), "☂"),
+        >= 71 and <= 77 => (Lang.L("눈", "Snow"), "❄"),
+        >= 80 and <= 82 => (Lang.L("소나기", "Showers"), "☂"),
+        85 or 86 => (Lang.L("눈", "Snow"), "❄"),
+        >= 95 => (Lang.L("뇌우", "Thunderstorm"), "⚡"),
         _ => ("-", "☁"),
     };
 }

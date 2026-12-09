@@ -152,6 +152,13 @@ public sealed class PadServer : IAsyncDisposable
         app.MapGet("/app.css", () => Asset("app.css", "text/css; charset=utf-8"));
         app.MapGet("/app.js", () => Asset("app.js", "application/javascript; charset=utf-8"));
         app.MapGet("/themes.js", () => Asset("themes.js", "application/javascript; charset=utf-8"));
+        // Loaded first by both pages, so every script knows the language before it builds anything.
+        app.MapGet("/lang.js", () =>
+        {
+            _ = config.Current; // picks up a language changed by hand in the settings file
+            return Results.Text($"window.PadLang = \"{Lang.Current}\";", "application/javascript; charset=utf-8");
+        });
+        app.MapGet("/i18n.js", () => Asset("i18n.js", "application/javascript; charset=utf-8"));
         // Theme fonts. A browser cannot send the pairing token with a font request, and the files are public anyway.
         app.MapGet("/fonts/{name}", (string name) =>
             name.Length <= 24 && name.StartsWith("pd-") && name.EndsWith(".woff") && name.All(c => char.IsAsciiLetterLower(c) || c is '-' or '.')
@@ -174,7 +181,7 @@ public sealed class PadServer : IAsyncDisposable
         {
             if (!Admin(ctx)) return Results.StatusCode(403);
             var incoming = await Read<PadConfig>(ctx);
-            if (incoming == null) return Results.Json(new { error = "설정을 읽을 수 없습니다" }, statusCode: 400);
+            if (incoming == null) return Results.Json(new { error = Lang.L("설정을 읽을 수 없습니다", "The settings could not be read") }, statusCode: 400);
             try
             {
                 config.Save(incoming);
@@ -185,7 +192,7 @@ public sealed class PadServer : IAsyncDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return Results.Json(new { error = "설정 파일을 저장하지 못했습니다: " + ex.Message }, statusCode: 500);
+                return Results.Json(new { error = Lang.L("설정 파일을 저장하지 못했습니다: ", "The settings file could not be saved: ") + ex.Message }, statusCode: 500);
             }
             return Results.Json(new { version = config.Version });
         });
@@ -204,7 +211,7 @@ public sealed class PadServer : IAsyncDisposable
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
             {
-                return Results.Json(new { error = "도시를 찾지 못했습니다. PC의 인터넷 연결을 확인하세요." }, statusCode: 502);
+                return Results.Json(new { error = Lang.L("도시를 찾지 못했습니다. PC의 인터넷 연결을 확인하세요.", "No city found. Check the PC's internet connection.") }, statusCode: 502);
             }
         });
 
@@ -286,6 +293,7 @@ public sealed class PadServer : IAsyncDisposable
                 version = config.Version,
                 theme = cfg.Theme,
                 rounded = cfg.Rounded,
+                lang = Lang.Current,
                 fullscreen = cfg.Fullscreen,
                 columns = cfg.Columns,
                 pages = cfg.Pages.Select((p, pi) => new

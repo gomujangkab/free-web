@@ -5,10 +5,14 @@
   var Kit = window.PadKit;
   var TOKEN_KEY = 'paddeck.token';
   var POLL_MS = 1000;
-  var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  var T = window.PadT;
+  var EN = window.PadLang === "en";
+  var DAYS = EN ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["일", "월", "화", "수", "목", "금", "토"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   var root = document.getElementById('root');
   var banner = document.getElementById('banner');
+  banner.textContent = T('PC와 연결이 끊겼습니다. 다시 연결하는 중…');
 
   // Preview mode: the editor on the PC shows this same page in a frame.
   // Taps select a tile for editing instead of pressing it.
@@ -134,8 +138,8 @@
     var code = '';
     var busy = false;
     var box = el('div', 'pair');
-    box.appendChild(el('h1', null, 'Connect to your PC'));
-    box.appendChild(el('p', null, 'Enter the 6-digit code shown in the PadDeck window on your PC.'));
+    box.appendChild(el('h1', null, T('PC와 연결')));
+    box.appendChild(el('p', null, T('PC의 PadDeck 창에 표시된 6자리 코드를 입력하세요.')));
     var digits = el('div', 'digits');
     var cells = [];
     var i;
@@ -161,9 +165,9 @@
         }
         code = '';
         paint();
-        if (status === 429) msg.textContent = 'Too many tries. Wait ' + ((data && data.retryAfter) || 30) + ' seconds, then use the new code.';
-        else if (status === 403) msg.textContent = 'That code is not right.';
-        else msg.textContent = 'Cannot reach the PC.';
+        if (status === 429) msg.textContent = T("시도가 너무 많습니다. {n}초 뒤에 새 코드로 다시 해 주세요.").replace('{n}', (data && data.retryAfter) || 30);
+        else if (status === 403) msg.textContent = T('코드가 맞지 않습니다.');
+        else msg.textContent = T('PC에 연결할 수 없습니다.');
       });
     }
 
@@ -214,6 +218,8 @@
   document.addEventListener('click', wantFullscreen, false);
 
   function adopt(data) {
+    // The PC switched language: start over so every text is rebuilt.
+    if (data.lang && data.lang !== window.PadLang && !adopt.reloaded) { adopt.reloaded = true; window.location.reload(); return; }
     layout = data;
     closeViewer();
     if (pageIndex >= layout.pages.length) pageIndex = layout.pages.length - 1;
@@ -274,11 +280,11 @@
       var known = has(state.micMuted);
       toggle(m.tile, 'alert', known && !state.micMuted);
       toggle(m.tile, 'is-off', !known);
-      m.sub.textContent = !known ? '마이크 없음' : (state.micMuted ? '꺼짐' : '켜짐');
+      m.sub.textContent = !known ? T('마이크 없음') : (state.micMuted ? T('꺼짐') : T('켜짐'));
     }
     for (i = 0; i < live.mutes.length; i++) {
       toggle(live.mutes[i].tile, 'alert', !!state.muted);
-      live.mutes[i].sub.textContent = state.muted ? '음소거 중' : '';
+      live.mutes[i].sub.textContent = state.muted ? T('음소거 중') : '';
     }
     for (i = 0; i < live.sliders.length; i++) {
       var v = live.sliders[i];
@@ -288,8 +294,8 @@
     }
     for (i = 0; i < live.nows.length; i++) {
       var n = live.nows[i], np = state.nowPlaying;
-      n.title.textContent = np && np.title ? np.title : '재생 중인 곡 없음';
-      n.sub.textContent = np ? ((np.artist ? np.artist + ' · ' : '') + (np.playing ? '재생 중' : '일시정지')) : '';
+      n.title.textContent = np && np.title ? np.title : T('재생 중인 곡 없음');
+      n.sub.textContent = np ? ((np.artist ? np.artist + ' · ' : '') + (np.playing ? T('재생 중') : T('일시정지'))) : '';
       toggle(n.tile, 'is-off', !np);
     }
     for (i = 0; i < live.stats.length; i++) {
@@ -312,14 +318,16 @@
     }
     for (i = 0; i < live.awakes.length; i++) {
       toggle(live.awakes[i].tile, 'on', !!state.keepAwake);
-      live.awakes[i].sub.textContent = state.keepAwake ? '켜짐' : '꺼짐';
+      live.awakes[i].sub.textContent = state.keepAwake ? T('켜짐') : T('꺼짐');
     }
     for (i = 0; i < live.outs.length; i++) live.outs[i].sub.textContent = state.outputDevice || '';
     for (i = 0; i < live.weathers.length; i++) {
       var ww = live.weathers[i];
       var wx = state.weather && ww.place ? state.weather[ww.place] : null;
       ww.temp.textContent = wx ? wx.icon + ' ' + wx.temp + '°' : '–';
-      ww.sub.textContent = wx ? wx.text + ' · 최고 ' + wx.high + '° / 최저 ' + wx.low + '°' : '날씨 정보를 기다리는 중';
+      ww.sub.textContent = !wx ? T('날씨 정보를 기다리는 중')
+        : EN ? wx.text + " · High " + wx.high + "° / Low " + wx.low + "°"
+        : wx.text + " · 최고 " + wx.high + "° / 최저 " + wx.low + "°";
     }
     tick();
   }
@@ -336,10 +344,13 @@
       var d = new Date(zoned ? now + utcOffset + state.zones[c.zone] * 60000 : now + clockOffset);
       var hh = d.getUTCHours();
       var time;
-      if (c.hour12) time = (hh < 12 ? '오전 ' : '오후 ') + (hh % 12 === 0 ? 12 : hh % 12) + ':' + pad2(d.getUTCMinutes());
+      var h12 = (hh % 12 === 0 ? 12 : hh % 12) + ':' + pad2(d.getUTCMinutes());
+      if (c.hour12) time = EN ? h12 + (hh < 12 ? " AM" : " PM") : (hh < 12 ? "오전 " : "오후 ") + h12;
       else time = pad2(hh) + ':' + pad2(d.getUTCMinutes());
       c.time.textContent = time;
-      c.date.textContent = (c.name ? c.name + ' · ' : '') + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + DAYS[d.getUTCDay()] + '요일';
+      c.date.textContent = (c.name ? c.name + ' · ' : '') + (EN
+        ? DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate()
+        : (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일 " + DAYS[d.getUTCDay()] + "요일");
     }
     for (i = 0; i < live.timers.length; i++) paintTimer(live.timers[i], now);
     fitAll();
@@ -360,9 +371,9 @@
     w.big.textContent = pad2(Math.floor(secs / 60)) + ':' + pad2(secs % 60);
     toggle(w.tile, 'running', tm.endAt !== null && !done);
     toggle(w.tile, 'done', done);
-    w.sub.textContent = done ? '끝! 눌러서 초기화'
-      : tm.endAt ? '진행 중'
-      : tm.left < tm.full ? '멈춤 · 길게 눌러 초기화' : '눌러서 시작';
+    w.sub.textContent = done ? T('끝! 눌러서 초기화')
+      : tm.endAt ? T('진행 중')
+      : tm.left < tm.full ? T('멈춤 · 길게 눌러 초기화') : T('눌러서 시작');
   }
 
   function speed(bytes) {
@@ -398,7 +409,7 @@
           job.n++;
         } else {
           note.style.display = '';
-          note.textContent = job.n === 0 ? '폴더에 사진이 없습니다' : '';
+          note.textContent = job.n === 0 ? T('폴더에 사진이 없습니다') : '';
           job.n = 0;
         }
         job.timer = setTimeout(next, Math.max(5, t.seconds || 15) * 1000);
@@ -432,7 +443,7 @@
           if (old) setTimeout(function () { window.URL.revokeObjectURL(old); }, 1000);
         } else if (note) {
           note.style.display = '';
-          note.textContent = x.status === 503 ? 'PC 화면을 볼 수 없습니다 (잠금 화면)' : 'PC 화면을 불러올 수 없습니다';
+          note.textContent = x.status === 503 ? T('PC 화면을 볼 수 없습니다 (잠금 화면)') : T('PC 화면을 불러올 수 없습니다');
         }
         job.timer = setTimeout(next, every);
       };
@@ -460,7 +471,7 @@
   function openViewer(t) {
     closeViewer();
     var box = el('div', 'viewer');
-    var note = el('span', 'viewer-note', 'PC 화면을 불러오는 중');
+    var note = el('span', 'viewer-note', T('PC 화면을 불러오는 중'));
     box.appendChild(note);
     document.body.appendChild(box);
     viewer = { box: box, job: watchScreen(t, box, note, true) };
@@ -495,7 +506,7 @@
     px(head, Math.max(13, h * 0.15));
     var num = el('span', 'num', '');
     head.appendChild(num);
-    head.appendChild(document.createTextNode(t.label || '볼륨'));
+    head.appendChild(document.createTextNode(t.label || T('볼륨')));
     var track = el('div', 'track');
     tall(track, Math.max(22, h * 0.24));
     var fill = el('div', 'fill');
@@ -636,7 +647,7 @@
     root.className = tabs ? 'has-tabs' : '';
     var grid = el('div', 'grid');
     root.appendChild(grid);
-    if (page.tiles.length === 0) grid.appendChild(el('div', 'empty', preview ? '버튼을 추가해 보세요' : '버튼이 없습니다'));
+    if (page.tiles.length === 0) grid.appendChild(el('div', 'empty', preview ? T('버튼을 추가해 보세요') : T('버튼이 없습니다')));
 
     // Work out the tile size: fill the screen without scrolling when the tiles allow it.
     var rows = 1, cur = 0, i;
@@ -686,7 +697,7 @@
       }
       if (t.type === 'weather') {
         tile.className += ' weather';
-        var wcity = el('span', 'head', t.city || '날씨');
+        var wcity = el('span', 'head', t.city || T('날씨'));
         px(wcity, Math.max(12, h * 0.13));
         var temp = el('span', 'big', '–');
         px(temp, Math.min(h * 0.36, w * 0.22));
@@ -701,7 +712,7 @@
       }
       if (t.type === 'photos') {
         tile.className += ' photos';
-        var note = el('span', 'sub', '사진을 불러오는 중');
+        var note = el('span', 'sub', T('사진을 불러오는 중'));
         px(note, Math.max(11, h * 0.1));
         mid.appendChild(note);
         tile.appendChild(mid);
@@ -710,7 +721,7 @@
       }
       if (t.type === 'screen') {
         tile.className += ' photos screen tap';
-        var wait = el('span', 'sub', 'PC 화면을 불러오는 중');
+        var wait = el('span', 'sub', T('PC 화면을 불러오는 중'));
         px(wait, Math.max(11, h * 0.1));
         mid.appendChild(wait);
         tile.appendChild(mid);
@@ -731,7 +742,7 @@
           mid.appendChild(row);
           return val;
         };
-        var dn = nrow('↓ 받기'), upv = nrow('↑ 보내기');
+        var dn = nrow(T('↓ 받기')), upv = nrow(T('↑ 보내기'));
         tile.appendChild(mid);
         live.nets.push({ down: dn, up: upv });
         return;
@@ -774,8 +785,8 @@
           made[key + 'Row'] = mid.lastChild;
         };
         addRow('cpu', 'CPU');
-        addRow('mem', '메모리');
-        addRow('bat', '배터리');
+        addRow('mem', T('메모리'));
+        addRow('bat', T('배터리'));
         made.batRow.style.display = 'none';
         // Three rows have to share the height two rows had.
         made.fit = function (rowsShown) {
@@ -813,7 +824,7 @@
         tile.className += ' timer tap';
         var big = el('span', 'big', '');
         px(big, Math.min(h * 0.34, w * 0.3));
-        var tl = el('span', 'label', t.label || '타이머');
+        var tl = el('span', 'label', t.label || T('타이머'));
         px(tl, Math.max(12, h * 0.12));
         sub = el('span', 'sub', '');
         px(sub, Math.max(10, h * 0.09));
@@ -860,8 +871,8 @@
         // Shutdown and the like: a plain tap only explains, a long press runs it.
         onTap(tile, function () {
           var before = sub.textContent;
-          sub.textContent = '길게 눌러 실행';
-          setTimeout(function () { if (sub.textContent === '길게 눌러 실행') sub.textContent = before; }, 1500);
+          sub.textContent = T('길게 눌러 실행');
+          setTimeout(function () { if (sub.textContent === T('길게 눌러 실행')) sub.textContent = before; }, 1500);
         }, function () { pressTile(t, tile); });
       } else {
         onTap(tile, function () { pressTile(t, tile); });

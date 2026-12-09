@@ -32,20 +32,20 @@ internal sealed class TrayContext : ApplicationContext
         _image = DrawIcon();
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add("연결 정보 / 페어링 코드", null, (_, _) => ShowStatus());
-        menu.Items.Add("버튼 편집", null, (_, _) => Open(_server.EditorUrl, ""));
+        menu.Items.Add(Lang.L("연결 정보 / 페어링 코드", "Connection and pairing code"), null, (_, _) => ShowStatus());
+        menu.Items.Add(Lang.L("버튼 편집", "Edit buttons"), null, (_, _) => Open(_server.EditorUrl, ""));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("설정 파일 직접 열기", null, (_, _) => Open("notepad.exe", "\"" + _config.Path + "\""));
-        menu.Items.Add("설정 폴더 열기", null, (_, _) => Open(_dataDir, ""));
-        _unpairItem = new ToolStripMenuItem("페어링된 기기 모두 해제", null, (_, _) => UnpairAll());
+        menu.Items.Add(Lang.L("설정 파일 직접 열기", "Open the settings file"), null, (_, _) => Open("notepad.exe", "\"" + _config.Path + "\""));
+        menu.Items.Add(Lang.L("설정 폴더 열기", "Open the settings folder"), null, (_, _) => Open(_dataDir, ""));
+        _unpairItem = new ToolStripMenuItem(Lang.L("페어링된 기기 모두 해제", "Unpair all devices"), null, (_, _) => UnpairAll());
         menu.Items.Add(_unpairItem);
-        _autostartItem = new ToolStripMenuItem("Windows 시작 시 자동 실행", null, (_, _) => ToggleAutostart());
+        _autostartItem = new ToolStripMenuItem(Lang.L("Windows 시작 시 자동 실행", "Start with Windows"), null, (_, _) => ToggleAutostart());
         menu.Items.Add(_autostartItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("종료", null, (_, _) => ExitThread());
+        menu.Items.Add(Lang.L("종료", "Quit"), null, (_, _) => ExitThread());
         menu.Opening += (_, _) =>
         {
-            _unpairItem.Text = $"페어링된 기기 모두 해제 ({_devices.Count}대)";
+            _unpairItem.Text = Lang.L($"페어링된 기기 모두 해제 ({_devices.Count}대)", $"Unpair all devices ({_devices.Count})");
             _unpairItem.Enabled = _devices.Count > 0;
             _autostartItem.Checked = IsAutostart();
         };
@@ -77,7 +77,7 @@ internal sealed class TrayContext : ApplicationContext
     private void UnpairAll()
     {
         var answer = MessageBox.Show(
-            $"페어링된 기기 {_devices.Count}대를 모두 해제할까요?\n다시 쓰려면 코드를 새로 입력해야 합니다.",
+            Lang.L($"페어링된 기기 {_devices.Count}대를 모두 해제할까요?\n다시 쓰려면 코드를 새로 입력해야 합니다.", $"Unpair all {_devices.Count} devices?\nEach one will need a new code to connect again."),
             "PadDeck", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
         if (answer == DialogResult.OK) _devices.Clear();
     }

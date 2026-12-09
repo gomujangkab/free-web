@@ -10,6 +10,8 @@ public sealed class PadConfig
     public int Port { get; set; } = 7420;
     public string Theme { get; set; } = "slate";
     public bool Rounded { get; set; } = true;
+    /// <summary>"auto" (follow Windows), "ko" or "en".</summary>
+    public string Language { get; set; } = "auto";
     /// <summary>Ask the tablet browser to hide its bars on the first touch, where it can.</summary>
     public bool Fullscreen { get; set; } = true;
     public int Columns { get; set; } = 4;
@@ -110,6 +112,7 @@ public sealed partial class ConfigStore
             _current = Defaults();
             LastError = ex.Message;
         }
+        Lang.Use(_current.Language);
     }
 
     public PadConfig Current
@@ -126,6 +129,7 @@ public sealed partial class ConfigStore
                 try
                 {
                     _current = Parse(File.ReadAllText(Path));
+                    Lang.Use(_current.Language);
                     LastError = null;
                     Version++;
                 }
@@ -152,6 +156,7 @@ public sealed partial class ConfigStore
             File.WriteAllText(Path, text);
             _stamp = File.GetLastWriteTimeUtc(Path);
             _current = parsed;
+            Lang.Use(parsed.Language);
             LastError = null;
             Version++;
         }
@@ -163,64 +168,65 @@ public sealed partial class ConfigStore
     public static PadConfig Parse(string text)
     {
         var cfg = JsonSerializer.Deserialize<PadConfig>(text, Json)
-                  ?? throw new JsonException("설정이 비어 있습니다");
-        if (cfg.Port is < 1024 or > 65535) throw new JsonException("port 는 1024~65535 사이여야 합니다");
-        if (cfg.Columns is < 2 or > 8) throw new JsonException("columns 는 2~8 사이여야 합니다");
+                  ?? throw new JsonException(Lang.L("설정이 비어 있습니다", "The settings are empty"));
+        if (cfg.Port is < 1024 or > 65535) throw new JsonException(Lang.L("port 는 1024~65535 사이여야 합니다", "port must be between 1024 and 65535"));
+        if (cfg.Language is not ("ko" or "en")) cfg.Language = "auto";
+        if (cfg.Columns is < 2 or > 8) throw new JsonException(Lang.L("columns 는 2~8 사이여야 합니다", "columns must be between 2 and 8"));
         if (string.IsNullOrWhiteSpace(cfg.Theme) || cfg.Theme.Length > 24) cfg.Theme = "slate";
         cfg.Pages ??= new();
-        if (cfg.Pages.Count == 0) throw new JsonException("페이지가 하나 이상 있어야 합니다");
-        if (cfg.Pages.Count > 12) throw new JsonException("페이지는 12개까지 만들 수 있습니다");
+        if (cfg.Pages.Count == 0) throw new JsonException(Lang.L("페이지가 하나 이상 있어야 합니다", "There must be at least one page"));
+        if (cfg.Pages.Count > 12) throw new JsonException(Lang.L("페이지는 12개까지 만들 수 있습니다", "There can be at most 12 pages"));
         foreach (var page in cfg.Pages)
         {
             page.Name ??= "";
-            if (page.Name.Length > 20) throw new JsonException("페이지 이름은 20자까지입니다");
+            if (page.Name.Length > 20) throw new JsonException(Lang.L("페이지 이름은 20자까지입니다", "A page name can have up to 20 characters"));
             page.Tiles ??= new();
-            if (page.Tiles.Count > 48) throw new JsonException($"'{page.Name}' 페이지: 버튼은 48개까지입니다");
+            if (page.Tiles.Count > 48) throw new JsonException(Lang.L($"'{page.Name}' 페이지: 버튼은 48개까지입니다", $"Page '{page.Name}': a page holds up to 48 buttons"));
             foreach (var t in page.Tiles)
             {
                 t.Span = Math.Clamp(t.Span, 1, cfg.Columns);
                 var name = string.IsNullOrWhiteSpace(t.Label) ? (t.Action ?? t.Type) : t.Label;
-                if (t.Label is { Length: > 40 }) throw new JsonException($"'{name[..12]}…': 이름은 40자까지입니다");
-                if (t.Icon is { Length: > 16 }) throw new JsonException($"'{name}': 아이콘 글자가 너무 깁니다");
+                if (t.Label is { Length: > 40 }) throw new JsonException(Lang.L($"'{name[..12]}…': 이름은 40자까지입니다", $"'{name[..12]}…': a name can have up to 40 characters"));
+                if (t.Icon is { Length: > 16 }) throw new JsonException(Lang.L($"'{name}': 아이콘 글자가 너무 깁니다", $"'{name}': the icon text is too long"));
                 if (string.IsNullOrEmpty(t.Color)) t.Color = null;
                 else if (!Colors.Contains(t.Color) && !HexColor().IsMatch(t.Color))
-                    throw new JsonException($"'{name}': 색 '{t.Color}' 을(를) 알 수 없습니다");
+                    throw new JsonException(Lang.L($"'{name}': 색 '{t.Color}' 을(를) 알 수 없습니다", $"'{name}': unknown colour '{t.Color}'"));
 
-                if (!TileTypes.Contains(t.Type)) throw new JsonException($"'{name}': 알 수 없는 종류 '{t.Type}'");
+                if (!TileTypes.Contains(t.Type)) throw new JsonException(Lang.L($"'{name}': 알 수 없는 종류 '{t.Type}'", $"'{name}': unknown type '{t.Type}'"));
                 if (t.Type == "timer") t.Minutes = Math.Clamp(t.Minutes ?? 25, 1, 600);
-                if (t.TimeZone is { Length: > 64 }) throw new JsonException($"'{name}': 시간대 이름이 너무 깁니다");
+                if (t.TimeZone is { Length: > 64 }) throw new JsonException(Lang.L($"'{name}': 시간대 이름이 너무 깁니다", $"'{name}': the time zone name is too long"));
                 if (t.Type == "weather")
                 {
                     if (t.Lat is not (>= -90 and <= 90) || t.Lon is not (>= -180 and <= 180))
-                        throw new JsonException("날씨 위젯: 도시를 검색해서 골라 주세요");
+                        throw new JsonException(Lang.L("날씨 위젯: 도시를 검색해서 골라 주세요", "Weather: search for a city and pick one"));
                     if (t.City is { Length: > 40 }) t.City = t.City[..40];
                 }
                 if (t.Type == "photos")
                 {
-                    if (string.IsNullOrWhiteSpace(t.Folder)) throw new JsonException("사진 위젯: 사진이 든 폴더를 지정하세요");
-                    if (t.Folder.Length > 400) throw new JsonException("사진 위젯: 폴더 경로가 너무 깁니다");
+                    if (string.IsNullOrWhiteSpace(t.Folder)) throw new JsonException(Lang.L("사진 위젯: 사진이 든 폴더를 지정하세요", "Photos: choose the folder that holds the pictures"));
+                    if (t.Folder.Length > 400) throw new JsonException(Lang.L("사진 위젯: 폴더 경로가 너무 깁니다", "Photos: the folder path is too long"));
                     t.Seconds = Math.Clamp(t.Seconds ?? 15, 5, 3600);
                 }
                 if (t.Type == "screen") t.Seconds = Math.Clamp(t.Seconds ?? 2, 1, 60);
                 if (t.Type != "action") continue;
 
                 if (!ActionDispatcher.IsKnown(t.Action))
-                    throw new JsonException($"'{name}': 알 수 없는 동작 '{t.Action}'");
+                    throw new JsonException(Lang.L($"'{name}': 알 수 없는 동작 '{t.Action}'", $"'{name}': unknown action '{t.Action}'"));
                 if (t.Action == "page")
                 {
-                    if (string.IsNullOrWhiteSpace(t.Target)) throw new JsonException($"'{name}': 이동할 페이지를 고르세요");
+                    if (string.IsNullOrWhiteSpace(t.Target)) throw new JsonException(Lang.L($"'{name}': 이동할 페이지를 고르세요", $"'{name}': choose the page to go to"));
                 }
                 else if (t.Action == "macro")
                 {
-                    if (t.Steps == null || t.Steps.Count == 0) throw new JsonException($"'{name}': 매크로에 단계를 하나 이상 넣으세요");
-                    if (t.Steps.Count > 12) throw new JsonException($"'{name}': 매크로 단계는 12개까지입니다");
+                    if (t.Steps == null || t.Steps.Count == 0) throw new JsonException(Lang.L($"'{name}': 매크로에 단계를 하나 이상 넣으세요", $"'{name}': a macro needs at least one step"));
+                    if (t.Steps.Count > 12) throw new JsonException(Lang.L($"'{name}': 매크로 단계는 12개까지입니다", $"'{name}': a macro can have up to 12 steps"));
                     for (var i = 0; i < t.Steps.Count; i++)
                     {
                         var step = t.Steps[i];
                         if (!ActionDispatcher.IsStepAction(step.Action))
-                            throw new JsonException($"'{name}' {i + 1}번째 단계: 쓸 수 없는 동작 '{step.Action}'");
+                            throw new JsonException(Lang.L($"'{name}' {i + 1}번째 단계: 쓸 수 없는 동작 '{step.Action}'", $"'{name}' step {i + 1}: action '{step.Action}' cannot be used here"));
                         step.DelayMs = Math.Clamp(step.DelayMs ?? 150, 0, 10_000);
-                        CheckAction($"'{name}' {i + 1}번째 단계", step.Action!, step.Target, step.Keys, step.Text);
+                        CheckAction(Lang.L($"'{name}' {i + 1}번째 단계", $"'{name}' step {i + 1}"), step.Action!, step.Target, step.Keys, step.Text);
                     }
                 }
                 else
@@ -238,18 +244,18 @@ public sealed partial class ConfigStore
         switch (action)
         {
             case "launch":
-                if (string.IsNullOrWhiteSpace(target)) throw new JsonException($"{name}: 실행할 프로그램을 지정하세요");
+                if (string.IsNullOrWhiteSpace(target)) throw new JsonException(Lang.L($"{name}: 실행할 프로그램을 지정하세요", $"{name}: choose what to open"));
                 break;
             case "open":
-                if (!IsWebUrl(target)) throw new JsonException($"{name}: http:// 또는 https:// 로 시작하는 주소를 넣으세요");
+                if (!IsWebUrl(target)) throw new JsonException(Lang.L($"{name}: http:// 또는 https:// 로 시작하는 주소를 넣으세요", $"{name}: enter an address that starts with http:// or https://"));
                 break;
             case "hotkey":
                 try { KeyCombo.Parse(keys); }
                 catch (FormatException ex) { throw new JsonException($"{name}: {ex.Message}"); }
                 break;
             case "text":
-                if (string.IsNullOrEmpty(text)) throw new JsonException($"{name}: 입력할 글자를 넣으세요");
-                if (text.Length > 500) throw new JsonException($"{name}: 입력할 글자는 500자까지입니다");
+                if (string.IsNullOrEmpty(text)) throw new JsonException(Lang.L($"{name}: 입력할 글자를 넣으세요", $"{name}: enter the text to type"));
+                if (text.Length > 500) throw new JsonException(Lang.L($"{name}: 입력할 글자는 500자까지입니다", $"{name}: the text can have up to 500 characters"));
                 break;
         }
     }
@@ -263,35 +269,35 @@ public sealed partial class ConfigStore
         {
             new PageConfig
             {
-                Name = "홈",
+                Name = Lang.L("홈", "Home"),
                 Tiles =
                 {
                     new() { Type = "clock", Span = 2 },
-                    new() { Type = "volume", Span = 2, Label = "볼륨" },
-                    new() { Label = "이전 곡", Icon = "prev", Action = "media.prev" },
-                    new() { Label = "재생 / 정지", Icon = "play", Action = "media.playPause", Color = "blue" },
-                    new() { Label = "다음 곡", Icon = "next", Action = "media.next" },
-                    new() { Label = "음소거", Icon = "mute", Action = "volume.mute" },
-                    new() { Label = "마이크", Icon = "mic", Action = "mic.toggle", Span = 2 },
-                    new() { Label = "화면 잠금", Icon = "lock", Action = "system.lock" },
-                    new() { Label = "화면 캡처", Icon = "camera", Action = "hotkey", Keys = "win+shift+s", Color = "amber" },
+                    new() { Type = "volume", Span = 2, Label = Lang.L("볼륨", "Volume") },
+                    new() { Label = Lang.L("이전 곡", "Previous"), Icon = "prev", Action = "media.prev" },
+                    new() { Label = Lang.L("재생 / 정지", "Play / Pause"), Icon = "play", Action = "media.playPause", Color = "blue" },
+                    new() { Label = Lang.L("다음 곡", "Next"), Icon = "next", Action = "media.next" },
+                    new() { Label = Lang.L("음소거", "Mute"), Icon = "mute", Action = "volume.mute" },
+                    new() { Label = Lang.L("마이크", "Microphone"), Icon = "mic", Action = "mic.toggle", Span = 2 },
+                    new() { Label = Lang.L("화면 잠금", "Lock"), Icon = "lock", Action = "system.lock" },
+                    new() { Label = Lang.L("화면 캡처", "Screenshot"), Icon = "camera", Action = "hotkey", Keys = "win+shift+s", Color = "amber" },
                 },
             },
             new PageConfig
             {
-                Name = "작업",
+                Name = Lang.L("작업", "Work"),
                 Tiles =
                 {
                     new() { Type = "nowPlaying", Span = 2 },
                     new() { Type = "stats", Span = 2 },
-                    new() { Label = "복사", Icon = "copy", Action = "hotkey", Keys = "ctrl+c" },
-                    new() { Label = "붙여넣기", Icon = "paste", Action = "hotkey", Keys = "ctrl+v" },
-                    new() { Label = "바탕화면", Icon = "monitor", Action = "hotkey", Keys = "win+d" },
-                    new() { Type = "timer", Label = "집중", Minutes = 25 },
-                    new() { Label = "탐색기", Icon = "folder", Action = "launch", Target = "explorer.exe", Color = "amber" },
-                    new() { Label = "메모장", Icon = "app", Action = "launch", Target = "notepad.exe", Color = "green" },
-                    new() { Label = "웹 검색", Icon = "link", Action = "open", Target = "https://www.google.com", Color = "blue" },
-                    new() { Label = "모니터 끄기", Icon = "moon", Action = "system.displayOff", Color = "purple" },
+                    new() { Label = Lang.L("복사", "Copy"), Icon = "copy", Action = "hotkey", Keys = "ctrl+c" },
+                    new() { Label = Lang.L("붙여넣기", "Paste"), Icon = "paste", Action = "hotkey", Keys = "ctrl+v" },
+                    new() { Label = Lang.L("바탕화면", "Desktop"), Icon = "monitor", Action = "hotkey", Keys = "win+d" },
+                    new() { Type = "timer", Label = Lang.L("집중", "Focus"), Minutes = 25 },
+                    new() { Label = Lang.L("탐색기", "Files"), Icon = "folder", Action = "launch", Target = "explorer.exe", Color = "amber" },
+                    new() { Label = Lang.L("메모장", "Notepad"), Icon = "app", Action = "launch", Target = "notepad.exe", Color = "green" },
+                    new() { Label = Lang.L("웹 검색", "Search"), Icon = "link", Action = "open", Target = "https://www.google.com", Color = "blue" },
+                    new() { Label = Lang.L("모니터 끄기", "Display off"), Icon = "moon", Action = "system.displayOff", Color = "purple" },
                 },
             },
         },

@@ -2,42 +2,44 @@
 (function () {
   'use strict';
 
+  var T = window.PadT || function (s) { return s; };
+
   var THEMES = {
-    slate:  { name: '슬레이트 (어두움)', bg: '#12161c', fg: '#eef2f6', tile: '#222a35', track: '#364252', accent: '#3b82f6', tabOn: '#2c3644' },
-    light:  { name: '라이트 (밝음)',     bg: '#e9edf2', fg: '#1b2430', tile: '#ffffff', track: '#d5dce5', accent: '#2563c9', tabOn: '#ffffff', shadow: true },
-    black:  { name: '블랙 (테두리)',     bg: '#000000', fg: '#f2f2f2', tile: '#000000', track: '#2c2c2c', accent: '#f2f2f2', tabOn: '#1e1e1e', border: '#444444' },
-    sand:   { name: '샌드 (베이지)',     bg: '#efe6d8', fg: '#3b2f22', tile: '#fbf6ec', track: '#e0d3bd', accent: '#c2622d', tabOn: '#fbf6ec', shadow: true },
-    forest: { name: '포레스트 (초록)',   bg: '#0f1f1a', fg: '#e6f2ec', tile: '#1b332b', track: '#2b4a3f', accent: '#4fbf8b', tabOn: '#24443a' },
-    grape:  { name: '그레이프 (보라)',   bg: '#1a1426', fg: '#efeaf9', tile: '#2a2140', track: '#3d3160', accent: '#a78bfa', tabOn: '#352a52' },
+    slate:  { name: T('슬레이트 (어두움)'), bg: '#12161c', fg: '#eef2f6', tile: '#222a35', track: '#364252', accent: '#3b82f6', tabOn: '#2c3644' },
+    light:  { name: T('라이트 (밝음)'),     bg: '#e9edf2', fg: '#1b2430', tile: '#ffffff', track: '#d5dce5', accent: '#2563c9', tabOn: '#ffffff', shadow: true },
+    black:  { name: T('블랙 (테두리)'),     bg: '#000000', fg: '#f2f2f2', tile: '#000000', track: '#2c2c2c', accent: '#f2f2f2', tabOn: '#1e1e1e', border: '#444444' },
+    sand:   { name: T('샌드 (베이지)'),     bg: '#efe6d8', fg: '#3b2f22', tile: '#fbf6ec', track: '#e0d3bd', accent: '#c2622d', tabOn: '#fbf6ec', shadow: true },
+    forest: { name: T('포레스트 (초록)'),   bg: '#0f1f1a', fg: '#e6f2ec', tile: '#1b332b', track: '#2b4a3f', accent: '#4fbf8b', tabOn: '#24443a' },
+    grape:  { name: T('그레이프 (보라)'),   bg: '#1a1426', fg: '#efeaf9', tile: '#2a2140', track: '#3d3160', accent: '#a78bfa', tabOn: '#352a52' },
 
     // retro
-    terminal: { name: '복고 · 초록 터미널', web: 'pixel', bg: '#020a04', fg: '#46ff7c', tile: '#051409', track: '#0f3a1c', accent: '#46ff7c', tabOn: '#0a2412',
+    terminal: { name: T('복고 · 초록 터미널'), web: 'pixel', bg: '#020a04', fg: '#46ff7c', tile: '#051409', track: '#0f3a1c', accent: '#46ff7c', tabOn: '#0a2412',
                 edge: '1px solid #1c8a41', glow: '0 0 6px rgba(70,255,124,0.55)', radius: 6 },
-    amber:    { name: '복고 · 호박색 모니터', web: 'pixel', bg: '#0c0600', fg: '#ffb54a', tile: '#170c00', track: '#40260a', accent: '#ffb54a', tabOn: '#2a1803',
+    amber:    { name: T('복고 · 호박색 모니터'), web: 'pixel', bg: '#0c0600', fg: '#ffb54a', tile: '#170c00', track: '#40260a', accent: '#ffb54a', tabOn: '#2a1803',
                 edge: '1px solid #8a5a17', glow: '0 0 6px rgba(255,181,74,0.5)', radius: 6 },
-    desk95:   { name: '복고 · 90년대 컴퓨터', web: 'pixel', bg: '#0c7f7f', fg: '#101010', tile: '#c3c3c3', track: '#ffffff', accent: '#10107e', tabOn: '#c3c3c3',
+    desk95:   { name: T('복고 · 90년대 컴퓨터'), web: 'pixel', bg: '#0c7f7f', fg: '#101010', tile: '#c3c3c3', track: '#ffffff', accent: '#10107e', tabOn: '#c3c3c3',
                 edge: '2px solid #000', edgeColors: '#ffffff #4a4a4a #4a4a4a #ffffff', radius: 0, firm: true },
-    lcd:      { name: '복고 · 올리브 액정', web: 'pixel', bg: '#8a9a3c', fg: '#1b2a12', tile: '#a3b34a', track: '#75863a', accent: '#1b2a12', tabOn: '#a3b34a',
+    lcd:      { name: T('복고 · 올리브 액정'), web: 'pixel', bg: '#8a9a3c', fg: '#1b2a12', tile: '#a3b34a', track: '#75863a', accent: '#1b2a12', tabOn: '#a3b34a',
                 edge: '2px solid #33451c', radius: 4 },
-    neon:     { name: '복고 · 80년대 네온', web: 'heavy', bg: '#14002e', bgCss: 'linear-gradient(160deg,#14002e 0%,#2b0a52 60%,#4a0d57 100%)', fg: '#fbeaff',
+    neon:     { name: T('복고 · 80년대 네온'), web: 'heavy', bg: '#14002e', bgCss: 'linear-gradient(160deg,#14002e 0%,#2b0a52 60%,#4a0d57 100%)', fg: '#fbeaff',
                 tile: 'rgba(20,0,46,0.72)', track: '#3b1466', accent: '#19e6ff', tabOn: 'rgba(255,61,242,0.25)',
                 edge: '2px solid #ff3df2', shadowCss: '0 0 12px rgba(255,61,242,0.55)', glow: '0 0 8px rgba(255,61,242,0.6)' },
-    typer:    { name: '복고 · 타자기 종이', web: 'serif', bg: '#ddd2b6', fg: '#2c241b', tile: '#f1e8d0', track: '#cdbf9c', accent: '#a5301d', tabOn: '#f1e8d0',
+    typer:    { name: T('복고 · 타자기 종이'), web: 'serif', bg: '#ddd2b6', fg: '#2c241b', tile: '#f1e8d0', track: '#cdbf9c', accent: '#a5301d', tabOn: '#f1e8d0',
                 edge: '2px solid #2c241b', radius: 3 },
 
     // modern
-    glass:    { name: '현대 · 글래스', web: 'plex', bg: '#243b8f', bgCss: 'linear-gradient(140deg,#1d2f7a 0%,#5a3fb0 55%,#b0458f 100%)', fg: '#ffffff',
+    glass:    { name: T('현대 · 글래스'), web: 'plex', bg: '#243b8f', bgCss: 'linear-gradient(140deg,#1d2f7a 0%,#5a3fb0 55%,#b0458f 100%)', fg: '#ffffff',
                 tile: 'rgba(255,255,255,0.15)', track: 'rgba(255,255,255,0.22)', accent: '#ffffff', tabOn: 'rgba(255,255,255,0.22)',
                 edge: '1px solid rgba(255,255,255,0.32)', radius: 22 },
-    minimal:  { name: '현대 · 미니멀 화이트', web: 'plex', bg: '#ffffff', fg: '#111111', tile: '#f1f1f1', track: '#dcdcdc', accent: '#111111', tabOn: '#ececec' },
-    brutal:   { name: '현대 · 네오 브루탈', web: 'display', bg: '#ffe45c', fg: '#111111', tile: '#ffffff', track: '#e2e2e2', accent: '#ff5252', tabOn: '#ffffff',
+    minimal:  { name: T('현대 · 미니멀 화이트'), web: 'plex', bg: '#ffffff', fg: '#111111', tile: '#f1f1f1', track: '#dcdcdc', accent: '#111111', tabOn: '#ececec' },
+    brutal:   { name: T('현대 · 네오 브루탈'), web: 'display', bg: '#ffe45c', fg: '#111111', tile: '#ffffff', track: '#e2e2e2', accent: '#ff5252', tabOn: '#ffffff',
                 edge: '3px solid #111111', shadowCss: '5px 5px 0 #111111', radius: 10, firm: true },
-    midnight: { name: '현대 · 미드나이트', web: 'plex', bg: '#0a0f24', bgCss: 'linear-gradient(170deg,#0a0f24 0%,#16204d 100%)', fg: '#e8edff',
+    midnight: { name: T('현대 · 미드나이트'), web: 'plex', bg: '#0a0f24', bgCss: 'linear-gradient(170deg,#0a0f24 0%,#16204d 100%)', fg: '#e8edff',
                 tile: '#1a2350', track: '#2b3670', accent: '#5eead4', tabOn: '#26306a' },
-    sunset:   { name: '현대 · 선셋', web: 'display', bg: '#d9534f', bgCss: 'linear-gradient(150deg,#ff9a3c 0%,#f2547d 50%,#7b3fbf 100%)', fg: '#ffffff',
+    sunset:   { name: T('현대 · 선셋'), web: 'display', bg: '#d9534f', bgCss: 'linear-gradient(150deg,#ff9a3c 0%,#f2547d 50%,#7b3fbf 100%)', fg: '#ffffff',
                 tile: 'rgba(30,10,40,0.28)', track: 'rgba(255,255,255,0.25)', accent: '#ffe38f', tabOn: 'rgba(30,10,40,0.35)', radius: 22 },
-    pastel:   { name: '현대 · 파스텔', web: 'round', bg: '#f5eef8', fg: '#4a3f58', tile: '#ffffff', track: '#eadff0', accent: '#e57fb0', tabOn: '#ffffff', shadow: true, radius: 24 },
-    memo:     { name: '손글씨 · 메모지', web: 'hand', grow: 1.3, spacing: '-0.05em', bg: '#c9a877', fg: '#3a3020', tile: '#fff3a8', track: '#e6d67a', accent: '#e0533d', tabOn: '#fff3a8',
+    pastel:   { name: T('현대 · 파스텔'), web: 'round', bg: '#f5eef8', fg: '#4a3f58', tile: '#ffffff', track: '#eadff0', accent: '#e57fb0', tabOn: '#ffffff', shadow: true, radius: 24 },
+    memo:     { name: T('손글씨 · 메모지'), web: 'hand', grow: 1.3, spacing: '-0.05em', bg: '#c9a877', fg: '#3a3020', tile: '#fff3a8', track: '#e6d67a', accent: '#e0533d', tabOn: '#fff3a8',
                 shadowCss: '2px 3px 0 rgba(60,40,10,0.28)', radius: 4 }
   };
   THEMES.dark = THEMES.slate; // older config files

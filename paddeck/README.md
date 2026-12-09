@@ -73,6 +73,11 @@ dotnet publish src/PadDeck.Windows -c Release -r win-x64 --self-contained true -
 설정은 `%AppData%\PadDeck\config.json` 에 저장되며, 트레이 메뉴 **설정 파일 직접 열기**로 손으로 고칠 수도 있습니다.
 `port` 는 이 파일에서만 바꿀 수 있고, 바꾼 뒤 PadDeck을 다시 실행해야 적용됩니다.
 
+## 언어 (한국어 / English)
+
+버튼 편집 화면 위쪽의 "언어"에서 자동 / 한국어 / English 를 고릅니다. 자동은 Windows 표시 언어를 따릅니다(한국어 Windows면 한국어, 그 외는 영어).
+태블릿 화면과 편집 화면은 바로 바뀌고, 트레이 메뉴와 상태 창은 PadDeck을 다시 켜면 바뀝니다. 내가 직접 지은 버튼 이름은 번역되지 않습니다.
+
 ## 보안
 
 - 코드를 입력해 페어링한 기기만 버튼을 누를 수 있습니다. 코드는 5분마다, 그리고 한 번 쓰면 바뀌며, 5번 틀리면 30초간 잠깁니다.

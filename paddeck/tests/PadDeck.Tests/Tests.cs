@@ -4,12 +4,21 @@ using System.Text.Json;
 using PadDeck.Core;
 using Xunit;
 
+[assembly: Xunit.CollectionBehavior(DisableTestParallelization = true)]
+
 namespace PadDeck.Tests;
 
 sealed class FakeClock : TimeProvider
 {
     public DateTimeOffset Now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     public override DateTimeOffset GetUtcNow() => Now;
+}
+
+static class TestSetup
+{
+    // Expectations below are written against the Korean texts, whatever language the machine uses.
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    public static void UseKorean() => Lang.Forced = "ko";
 }
 
 sealed class RecordingActions : ISystemActions
@@ -651,4 +660,22 @@ public class ServerTests : IAsyncLifetime
     [InlineData("", null)]
     public void Local_name_is_only_offered_when_it_fits_a_web_address(string machine, string? expected)
         => Assert.Equal(expected, NetInfo.LocalName(machine));
+
+    [Fact]
+    public void Language_follows_the_setting_and_falls_back_to_windows()
+    {
+        Assert.Equal("en", Lang.Resolve("en"));
+        Assert.Equal("ko", Lang.Resolve("ko"));
+        Assert.Contains(Lang.Resolve("auto"), new[] { "ko", "en" });
+        Assert.Equal("auto", ConfigStore.Parse("{\"language\":\"fr\",\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Language);
+        try
+        {
+            Lang.Forced = "en";
+            Assert.Equal("Home", ConfigStore.Defaults().Pages[0].Name);
+            Assert.Equal("Cloudy", WeatherService.Describe(3).Text);
+            var ex = Assert.Throws<System.Text.Json.JsonException>(() => ConfigStore.Parse("{\"columns\":99,\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}"));
+            Assert.Equal("columns must be between 2 and 8", ex.Message);
+        }
+        finally { Lang.Forced = "ko"; }
+    }
 }

@@ -120,7 +120,7 @@ internal static class CoreAudio
                 if (devices.Item(i, out var device) != 0 || device == null) continue;
                 try
                 {
-                    if (device.GetId(out var id) == 0 && id != null) list.Add((id, NameOf(device) ?? "출력 장치"));
+                    if (device.GetId(out var id) == 0 && id != null) list.Add((id, NameOf(device) ?? PadDeck.Core.Lang.L("출력 장치", "Output")));
                 }
                 finally
                 {
@@ -146,7 +146,7 @@ internal static class CoreAudio
             enumerator = new MMDeviceEnumerator();
             if (((IMMDeviceEnumerator)enumerator).GetDefaultAudioEndpoint(EDataFlow.Render, ERole.Multimedia, out device) != 0 || device == null)
                 return null;
-            return device.GetId(out var id) == 0 && id != null ? (id, NameOf(device) ?? "출력 장치") : null;
+            return device.GetId(out var id) == 0 && id != null ? (id, NameOf(device) ?? PadDeck.Core.Lang.L("출력 장치", "Output")) : null;
         }
         catch (COMException)
         {

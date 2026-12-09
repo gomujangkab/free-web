@@ -106,7 +106,7 @@ internal static class Program
         using var single = new Mutex(true, @"Local\PadDeck.SingleInstance", out var first);
         if (!first)
         {
-            MessageBox.Show("PadDeck이 이미 실행 중입니다. 작업 표시줄 오른쪽 아이콘을 확인하세요.", "PadDeck",
+            MessageBox.Show(Lang.L("PadDeck이 이미 실행 중입니다. 작업 표시줄 오른쪽 아이콘을 확인하세요.", "PadDeck is already running. Look for its icon in the system tray."), "PadDeck",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
@@ -127,7 +127,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show("서버를 시작하지 못했습니다.\n\n" + ex.Message, "PadDeck", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(Lang.L("서버를 시작하지 못했습니다.", "PadDeck could not start.") + "\n\n" + ex.Message, "PadDeck", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
