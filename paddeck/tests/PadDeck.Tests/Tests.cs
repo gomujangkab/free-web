@@ -49,6 +49,10 @@ sealed class RecordingActions : ISystemActions
     public string? GetOutputDevice() => "Speakers";
     public void NextOutputDevice() => Log.Add("next-output");
     public byte[]? ShrinkImage(string path, int maxSide) => Shrunk;
+    public byte[]? Screen = new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 };
+    public int Captures;
+    public int LastSide;
+    public byte[]? CaptureScreen(int maxSide) { Captures++; LastSide = maxSide; return Screen; }
 }
 
 sealed class CannedWeather : HttpMessageHandler
@@ -258,6 +262,32 @@ public class ServerTests : IAsyncLifetime
         var cfg = new PadConfig { Pages = { new PageConfig { Name = "a", Tiles = tiles.ToList() } } };
         var res = await _http.SendAsync(AdminRequest(HttpMethod.Put, "/api/admin/config", cfg));
         Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task The_screen_is_shown_only_through_a_screen_tile_and_only_to_paired_devices()
+    {
+        await Save(new TileConfig { Type = "screen" }, new TileConfig { Type = "clock" });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync("/api/screen?id=p0t0")).StatusCode);
+        await Pair();
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/screen?id=p0t1")).StatusCode); // not a screen tile
+        Assert.Equal(0, _sys.Captures);
+
+        var shot = await _http.GetAsync("/api/screen?id=p0t0");
+        Assert.Equal("image/jpeg", shot.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(_sys.Screen, await shot.Content.ReadAsByteArrayAsync());
+        Assert.Equal(800, _sys.LastSide);
+        await _http.GetAsync("/api/screen?id=p0t0");
+        Assert.Equal(1, _sys.Captures); // a second request right away reuses the capture
+        await _http.GetAsync("/api/screen?id=p0t0&big=1");
+        Assert.Equal(1600, _sys.LastSide);
+
+        await Task.Delay(450);
+        _sys.Screen = null; // lock screen
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _http.GetAsync("/api/screen?id=p0t0&big=1")).StatusCode);
+
+        await Save(new TileConfig { Type = "clock" }); // tile removed on the PC: nothing more is sent
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/screen?id=p0t0")).StatusCode);
     }
 
     [Fact]

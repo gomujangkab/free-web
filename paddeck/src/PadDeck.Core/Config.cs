@@ -84,7 +84,7 @@ public sealed partial class ConfigStore
     };
 
     public static readonly string[] Colors = { "blue", "green", "red", "amber", "purple", "teal", "pink" };
-    public static readonly string[] TileTypes = { "action", "clock", "volume", "nowPlaying", "stats", "timer", "weather", "photos", "network", "label" };
+    public static readonly string[] TileTypes = { "action", "clock", "volume", "nowPlaying", "stats", "timer", "weather", "photos", "network", "label", "screen" };
 
     private readonly object _lock = new();
     private PadConfig _current;
@@ -201,6 +201,7 @@ public sealed partial class ConfigStore
                     if (t.Folder.Length > 400) throw new JsonException("사진 위젯: 폴더 경로가 너무 깁니다");
                     t.Seconds = Math.Clamp(t.Seconds ?? 15, 5, 3600);
                 }
+                if (t.Type == "screen") t.Seconds = Math.Clamp(t.Seconds ?? 2, 1, 60);
                 if (t.Type != "action") continue;
 
                 if (!ActionDispatcher.IsKnown(t.Action))

@@ -241,6 +241,39 @@ internal sealed class WindowsActions : ISystemActions
     private readonly object _imageLock = new();
     private readonly List<(string Key, byte[] Jpeg)> _imageCache = new();
 
+    public byte[]? CaptureScreen(int maxSide)
+    {
+        try
+        {
+            var screen = System.Windows.Forms.Screen.PrimaryScreen;
+            if (screen == null) return null;
+            var area = screen.Bounds;
+            using var full = new Bitmap(area.Width, area.Height);
+            using (var g = Graphics.FromImage(full)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+
+            var scale = Math.Min(1.0, (double)maxSide / Math.Max(area.Width, area.Height));
+            var width = Math.Max(1, (int)Math.Round(area.Width * scale));
+            var height = Math.Max(1, (int)Math.Round(area.Height * scale));
+            using var small = new Bitmap(width, height);
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                g.DrawImage(full, 0, 0, width, height);
+            }
+            var codec = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders()
+                .First(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
+            using var quality = new System.Drawing.Imaging.EncoderParameters(1);
+            quality.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 70L);
+            using var buffer = new MemoryStream();
+            small.Save(buffer, codec, quality);
+            return buffer.ToArray();
+        }
+        catch (Exception)
+        {
+            return null; // lock screen, a permission prompt, or no desktop at all
+        }
+    }
+
     /// <summary>Old tablets choke on camera-sized photos, so they get a smaller JPEG.</summary>
     public byte[]? ShrinkImage(string path, int maxSide)
     {

@@ -37,6 +37,8 @@ public interface ISystemActions
     void NextOutputDevice();
     /// <summary>A smaller JPEG of a picture for the slideshow, or null to send the file as it is.</summary>
     byte[]? ShrinkImage(string path, int maxSide);
+    /// <summary>A JPEG of the main monitor no larger than maxSide, or null when it cannot be read (lock screen).</summary>
+    byte[]? CaptureScreen(int maxSide);
 }
 
 public static class ActionDispatcher

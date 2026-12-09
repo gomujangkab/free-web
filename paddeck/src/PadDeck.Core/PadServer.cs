@@ -233,6 +233,29 @@ public sealed class PadServer : IAsyncDisposable
             }
         });
 
+        // View only: a picture of the PC screen for a "screen" tile. Nothing is sent unless the PC
+        // owner put such a tile on the pad, and the tablet has no way to click or type through it.
+        object screenLock = new();
+        (int Side, long At, byte[] Jpeg)? lastShot = null;
+        app.MapGet("/api/screen", (HttpContext ctx) =>
+        {
+            if (!Authed(ctx)) return Results.Unauthorized();
+            var tile = FindTile(config.Current, ctx.Request.Query["id"].ToString());
+            if (tile == null || tile.Type != "screen") return Results.NotFound();
+            var side = ctx.Request.Query["big"] == "1" ? 1600 : 800;
+            ctx.Response.Headers.CacheControl = "no-store";
+            lock (screenLock)
+            {
+                // Several tablets, or a tile and its enlarged view, share one capture.
+                var now = Environment.TickCount64;
+                if (lastShot is { } shot && shot.Side == side && now - shot.At < 400) return Results.Bytes(shot.Jpeg, "image/jpeg");
+                var jpeg = sys.CaptureScreen(side);
+                if (jpeg == null) return Results.StatusCode(503);
+                lastShot = (side, now, jpeg);
+                return Results.Bytes(jpeg, "image/jpeg");
+            }
+        });
+
         app.MapPost("/api/pair", async (HttpContext ctx) =>
         {
             var req = await Read<PairRequest>(ctx);

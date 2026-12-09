@@ -118,6 +118,7 @@
     try { window.localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
     layout = null;
+    closeViewer();
     showPairing();
   }
 
@@ -214,6 +215,7 @@
 
   function adopt(data) {
     layout = data;
+    closeViewer();
     if (pageIndex >= layout.pages.length) pageIndex = layout.pages.length - 1;
     if (pageIndex < 0) pageIndex = 0;
     grow = (Kit.THEMES[layout.theme] || {}).grow || 1;
@@ -405,6 +407,64 @@
       x.send(null);
     }
     next();
+  }
+
+  // View-only picture of the PC screen, fetched again a moment after each one arrives.
+  function watchScreen(t, target, note, big) {
+    var job = { timer: null, url: null, dead: false };
+    var every = Math.max(1, t.seconds || 2) * 1000;
+    function next() {
+      if (job.dead) return;
+      if (document.hidden) { job.timer = setTimeout(next, every); return; }
+      var x = new XMLHttpRequest();
+      x.open('GET', '/api/screen?id=' + encodeURIComponent(t.id) + (big ? '&big=1' : '') + '&t=' + new Date().getTime(), true);
+      x.responseType = 'blob';
+      if (token) x.setRequestHeader('X-Pad-Token', token);
+      if (adminKey) x.setRequestHeader('X-Pad-Admin', adminKey);
+      x.onload = function () {
+        if (job.dead) return;
+        if (x.status === 200 && x.response) {
+          var old = job.url;
+          job.url = window.URL.createObjectURL(x.response);
+          target.style.backgroundImage = 'url(' + job.url + ')';
+          if (note) note.style.display = 'none';
+          // The old picture stays up until the new one has had time to be drawn.
+          if (old) setTimeout(function () { window.URL.revokeObjectURL(old); }, 1000);
+        } else if (note) {
+          note.style.display = '';
+          note.textContent = x.status === 503 ? 'PC 화면을 볼 수 없습니다 (잠금 화면)' : 'PC 화면을 불러올 수 없습니다';
+        }
+        job.timer = setTimeout(next, every);
+      };
+      x.onerror = function () { if (!job.dead) job.timer = setTimeout(next, 3000); };
+      x.send(null);
+    }
+    next();
+    return job;
+  }
+
+  function stopJob(job) {
+    job.dead = true;
+    if (job.timer) clearTimeout(job.timer);
+    if (job.url) window.URL.revokeObjectURL(job.url);
+  }
+
+  // Tap a screen tile to see it over the whole tablet; tap again to go back.
+  var viewer = null;
+  function closeViewer() {
+    if (!viewer) return;
+    stopJob(viewer.job);
+    if (viewer.box.parentNode) viewer.box.parentNode.removeChild(viewer.box);
+    viewer = null;
+  }
+  function openViewer(t) {
+    closeViewer();
+    var box = el('div', 'viewer');
+    var note = el('span', 'viewer-note', 'PC 화면을 불러오는 중');
+    box.appendChild(note);
+    document.body.appendChild(box);
+    viewer = { box: box, job: watchScreen(t, box, note, true) };
+    onTap(box, closeViewer);
   }
 
   function stopPhotos() {
@@ -646,6 +706,17 @@
         mid.appendChild(note);
         tile.appendChild(mid);
         startPhotos(t, tile, note);
+        return;
+      }
+      if (t.type === 'screen') {
+        tile.className += ' photos screen tap';
+        var wait = el('span', 'sub', 'PC 화면을 불러오는 중');
+        px(wait, Math.max(11, h * 0.1));
+        mid.appendChild(wait);
+        tile.appendChild(mid);
+        var shots = watchScreen(t, tile, wait, false);
+        photoJobs.push(shots);
+        if (!preview) onTap(tile, function () { openViewer(t); });
         return;
       }
       if (t.type === 'network') {

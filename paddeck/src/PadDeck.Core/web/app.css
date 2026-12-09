@@ -53,6 +53,9 @@ body {
 
 .now .title { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .photos { background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
+.screen { background-color: #000 !important; background-size: contain !important; }
+.viewer { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; background: #000 no-repeat center; background-size: contain; cursor: pointer; }
+.viewer-note { position: absolute; left: 0; right: 0; top: 48%; text-align: center; color: #fff; font-size: 16px; opacity: 0.8; }
 .tile.on .sub { opacity: 1; }
 .timer.done { background: #c23a3a !important; color: #fff !important; }
 .timer.done .big { color: #fff !important; }

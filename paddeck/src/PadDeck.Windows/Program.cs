@@ -60,6 +60,16 @@ internal static class Program
             }
             File.Delete(picture);
 
+            // A build machine may have no desktop to photograph, so this is reported, not required.
+            var shot = sys.CaptureScreen(800);
+            if (shot != null)
+            {
+                using var seen = Image.FromStream(new MemoryStream(shot));
+                lines.Add($"screen={seen.Width}x{seen.Height}, {shot.Length} bytes");
+                ok &= Math.Max(seen.Width, seen.Height) <= 800;
+            }
+            else lines.Add("screen=none");
+
             var dir = Path.Combine(Path.GetTempPath(), "paddeck-selftest-" + Guid.NewGuid().ToString("N"));
             var config = new ConfigStore(Path.Combine(dir, "config.json"));
             var server = Task.Run(() => PadServer.StartAsync(config, new DeviceStore(Path.Combine(dir, "devices.json")),

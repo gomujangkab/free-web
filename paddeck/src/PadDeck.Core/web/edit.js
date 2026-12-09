@@ -10,7 +10,7 @@
   const TYPES = [
     ['action', '버튼'], ['clock', '시계'], ['volume', '볼륨 슬라이더'],
     ['nowPlaying', '재생 중인 곡'], ['stats', 'CPU · 메모리 · 배터리'], ['timer', '타이머'],
-    ['weather', '날씨'], ['network', '네트워크 속도'], ['photos', '사진 슬라이드쇼'], ['label', '글자 타일'],
+    ['weather', '날씨'], ['network', '네트워크 속도'], ['photos', '사진 슬라이드쇼'], ['screen', 'PC 화면 보기'], ['label', '글자 타일'],
   ];
   const ACTIONS = [
     ['media.playPause', '재생 / 정지'], ['media.next', '다음 곡'], ['media.prev', '이전 곡'],
@@ -91,6 +91,7 @@
     ['위젯: 날씨', Object.assign({ type: 'weather', span: 2 }, SEOUL)],
     ['위젯: 세계 시계 (뉴욕)', { type: 'clock', span: 2, label: '뉴욕', timeZone: 'America/New_York' }],
     ['위젯: 네트워크 속도', { type: 'network', span: 2 }],
+    ['위젯: PC 화면 보기 (보기 전용)', { type: 'screen', span: 2, seconds: 2 }],
     ['위젯: 사진 슬라이드쇼', { type: 'photos', span: 2, folder: PICTURES, seconds: 15 }],
     ['위젯: 글자 타일', { type: 'label', label: '메모', span: 2 }],
   ];
@@ -262,6 +263,7 @@
         if (t.type === 'timer' && !t.minutes) t.minutes = 25;
         if (t.type === 'weather' && (t.lat === undefined || t.lat === null)) Object.assign(t, SEOUL);
         if (t.type === 'photos' && !t.folder) { t.folder = PICTURES; t.seconds = 15; }
+        if (t.type === 'screen') t.seconds = 2;
         if (t.type !== 'action' && t.type !== 'timer' && t.type !== 'label' && (t.span || 1) < 2) t.span = Math.min(2, cfg.columns);
         renderPanel(); changed();
       },
@@ -321,6 +323,13 @@
         type: 'number', min: 5, max: 3600, value: t.seconds || 15,
         oninput: (e) => set('seconds', Math.max(5, Math.min(3600, Number(e.target.value) || 15))),
       })));
+    }
+    if (t.type === 'screen') {
+      kids.push(field('새로 고침 간격 (초)', h('input', {
+        type: 'number', min: 1, max: 60, value: t.seconds || 2,
+        oninput: (e) => set('seconds', Math.max(1, Math.min(60, Number(e.target.value) || 2))),
+      })));
+      kids.push(h('p', { className: 'none', textContent: 'PC의 주 모니터 화면을 보여 줍니다. 타일을 누르면 크게 보고, 다시 누르면 닫힙니다. 보기 전용이라 태블릿에서 PC를 조종할 수는 없습니다. 연결된 태블릿에 PC 화면이 그대로 보이므로, 보이면 안 되는 내용이 있을 때는 이 타일을 빼 주세요.' }));
     }
     if (t.type === 'network')
       kids.push(h('p', { className: 'none', textContent: 'PC의 인터넷 받기/보내기 속도를 보여 줍니다.' }));
