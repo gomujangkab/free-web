@@ -216,8 +216,10 @@
     layout = data;
     if (pageIndex >= layout.pages.length) pageIndex = layout.pages.length - 1;
     if (pageIndex < 0) pageIndex = 0;
+    grow = (Kit.THEMES[layout.theme] || {}).grow || 1;
     Kit.applyTheme(document, layout.theme, layout.rounded);
     render();
+    refitLater();
   }
 
   function start() {
@@ -501,7 +503,8 @@
   }
 
   function tall(e, n) { e._ht = n; e.style.height = Math.round(n) + 'px'; }
-  function px(e, n) { e._fs = n; e.style.fontSize = Math.round(n) + 'px'; }
+  var grow = 1;   // some theme fonts are drawn small and need a larger size
+  function px(e, n) { n = n * grow; e._fs = n; e.style.fontSize = Math.round(n) + 'px'; }
 
   // ---------- keeping text inside its tile ----------
   // Every tile is laid out at its ideal size first, then shrunk step by step until nothing
@@ -544,6 +547,17 @@
     var k = 1;
     scaleTile(mid, k);
     while (k > 0.3 && sticksOut(tile, mid, k)) { k *= 0.92; scaleTile(mid, k); }
+  }
+
+  // A theme font arrives after the first layout and has its own widths: measure again then.
+  function refit() {
+    if (!live) return;
+    for (var id in live.tiles) if (live.tiles.hasOwnProperty(id)) live.tiles[id]._sig = null;
+    fitAll();
+  }
+  function refitLater() {
+    setTimeout(refit, 400); setTimeout(refit, 1500); setTimeout(refit, 4000);
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(refit);
   }
 
   function fitAll() {

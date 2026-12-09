@@ -152,6 +152,11 @@ public sealed class PadServer : IAsyncDisposable
         app.MapGet("/app.css", () => Asset("app.css", "text/css; charset=utf-8"));
         app.MapGet("/app.js", () => Asset("app.js", "application/javascript; charset=utf-8"));
         app.MapGet("/themes.js", () => Asset("themes.js", "application/javascript; charset=utf-8"));
+        // Theme fonts. A browser cannot send the pairing token with a font request, and the files are public anyway.
+        app.MapGet("/fonts/{name}", (string name) =>
+            name.Length <= 24 && name.StartsWith("pd-") && name.EndsWith(".woff") && name.All(c => char.IsAsciiLetterLower(c) || c is '-' or '.')
+                ? Asset(name, "font/woff", cache: true)
+                : Results.NotFound());
 
         // ----- button editor: this PC only -----
         app.MapGet("/edit", (HttpContext ctx) => Local(ctx) ? Asset("edit.html", "text/html; charset=utf-8") : Results.StatusCode(403));
@@ -346,19 +351,19 @@ public sealed class PadServer : IAsyncDisposable
         }
     }
 
-    private static IResult Asset(string name, string contentType)
+    private static IResult Asset(string name, string contentType, bool cache = false)
     {
         var stream = typeof(PadServer).Assembly.GetManifestResourceStream("web/" + name);
         if (stream == null) return Results.NotFound();
-        return new NoCacheStream(stream, contentType);
+        return new NoCacheStream(stream, contentType, cache);
     }
 
-    private sealed class NoCacheStream(Stream stream, string contentType) : IResult
+    private sealed class NoCacheStream(Stream stream, string contentType, bool cache) : IResult
     {
         public async Task ExecuteAsync(HttpContext ctx)
         {
             ctx.Response.ContentType = contentType;
-            ctx.Response.Headers.CacheControl = "no-cache";
+            ctx.Response.Headers.CacheControl = cache ? "public, max-age=604800" : "no-cache";
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             await using (stream) await stream.CopyToAsync(ctx.Response.Body);
         }

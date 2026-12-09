@@ -2,9 +2,6 @@
 (function () {
   'use strict';
 
-  var MONO = '"Courier New", Courier, "Lucida Console", Menlo, monospace';
-  var SLAB = '"Courier New", Courier, "American Typewriter", Georgia, serif';
-
   var THEMES = {
     slate:  { name: '슬레이트 (어두움)', bg: '#12161c', fg: '#eef2f6', tile: '#222a35', track: '#364252', accent: '#3b82f6', tabOn: '#2c3644' },
     light:  { name: '라이트 (밝음)',     bg: '#e9edf2', fg: '#1b2430', tile: '#ffffff', track: '#d5dce5', accent: '#2563c9', tabOn: '#ffffff', shadow: true },
@@ -14,32 +11,34 @@
     grape:  { name: '그레이프 (보라)',   bg: '#1a1426', fg: '#efeaf9', tile: '#2a2140', track: '#3d3160', accent: '#a78bfa', tabOn: '#352a52' },
 
     // retro
-    terminal: { name: '복고 · 초록 터미널', bg: '#020a04', fg: '#46ff7c', tile: '#051409', track: '#0f3a1c', accent: '#46ff7c', tabOn: '#0a2412',
-                edge: '1px solid #1c8a41', font: MONO, glow: '0 0 6px rgba(70,255,124,0.55)', radius: 6 },
-    amber:    { name: '복고 · 호박색 모니터', bg: '#0c0600', fg: '#ffb54a', tile: '#170c00', track: '#40260a', accent: '#ffb54a', tabOn: '#2a1803',
-                edge: '1px solid #8a5a17', font: MONO, glow: '0 0 6px rgba(255,181,74,0.5)', radius: 6 },
-    desk95:   { name: '복고 · 90년대 컴퓨터', bg: '#0c7f7f', fg: '#101010', tile: '#c3c3c3', track: '#ffffff', accent: '#10107e', tabOn: '#c3c3c3',
+    terminal: { name: '복고 · 초록 터미널', web: 'pixel', bg: '#020a04', fg: '#46ff7c', tile: '#051409', track: '#0f3a1c', accent: '#46ff7c', tabOn: '#0a2412',
+                edge: '1px solid #1c8a41', glow: '0 0 6px rgba(70,255,124,0.55)', radius: 6 },
+    amber:    { name: '복고 · 호박색 모니터', web: 'pixel', bg: '#0c0600', fg: '#ffb54a', tile: '#170c00', track: '#40260a', accent: '#ffb54a', tabOn: '#2a1803',
+                edge: '1px solid #8a5a17', glow: '0 0 6px rgba(255,181,74,0.5)', radius: 6 },
+    desk95:   { name: '복고 · 90년대 컴퓨터', web: 'pixel', bg: '#0c7f7f', fg: '#101010', tile: '#c3c3c3', track: '#ffffff', accent: '#10107e', tabOn: '#c3c3c3',
                 edge: '2px solid #000', edgeColors: '#ffffff #4a4a4a #4a4a4a #ffffff', radius: 0, firm: true },
-    lcd:      { name: '복고 · 올리브 액정', bg: '#8a9a3c', fg: '#1b2a12', tile: '#a3b34a', track: '#75863a', accent: '#1b2a12', tabOn: '#a3b34a',
-                edge: '2px solid #33451c', font: MONO, radius: 4 },
-    neon:     { name: '복고 · 80년대 네온', bg: '#14002e', bgCss: 'linear-gradient(160deg,#14002e 0%,#2b0a52 60%,#4a0d57 100%)', fg: '#fbeaff',
+    lcd:      { name: '복고 · 올리브 액정', web: 'pixel', bg: '#8a9a3c', fg: '#1b2a12', tile: '#a3b34a', track: '#75863a', accent: '#1b2a12', tabOn: '#a3b34a',
+                edge: '2px solid #33451c', radius: 4 },
+    neon:     { name: '복고 · 80년대 네온', web: 'heavy', bg: '#14002e', bgCss: 'linear-gradient(160deg,#14002e 0%,#2b0a52 60%,#4a0d57 100%)', fg: '#fbeaff',
                 tile: 'rgba(20,0,46,0.72)', track: '#3b1466', accent: '#19e6ff', tabOn: 'rgba(255,61,242,0.25)',
                 edge: '2px solid #ff3df2', shadowCss: '0 0 12px rgba(255,61,242,0.55)', glow: '0 0 8px rgba(255,61,242,0.6)' },
-    typer:    { name: '복고 · 타자기 종이', bg: '#ddd2b6', fg: '#2c241b', tile: '#f1e8d0', track: '#cdbf9c', accent: '#a5301d', tabOn: '#f1e8d0',
-                edge: '2px solid #2c241b', font: SLAB, radius: 3 },
+    typer:    { name: '복고 · 타자기 종이', web: 'serif', bg: '#ddd2b6', fg: '#2c241b', tile: '#f1e8d0', track: '#cdbf9c', accent: '#a5301d', tabOn: '#f1e8d0',
+                edge: '2px solid #2c241b', radius: 3 },
 
     // modern
-    glass:    { name: '현대 · 글래스', bg: '#243b8f', bgCss: 'linear-gradient(140deg,#1d2f7a 0%,#5a3fb0 55%,#b0458f 100%)', fg: '#ffffff',
+    glass:    { name: '현대 · 글래스', web: 'plex', bg: '#243b8f', bgCss: 'linear-gradient(140deg,#1d2f7a 0%,#5a3fb0 55%,#b0458f 100%)', fg: '#ffffff',
                 tile: 'rgba(255,255,255,0.15)', track: 'rgba(255,255,255,0.22)', accent: '#ffffff', tabOn: 'rgba(255,255,255,0.22)',
                 edge: '1px solid rgba(255,255,255,0.32)', radius: 22 },
-    minimal:  { name: '현대 · 미니멀 화이트', bg: '#ffffff', fg: '#111111', tile: '#f1f1f1', track: '#dcdcdc', accent: '#111111', tabOn: '#ececec' },
-    brutal:   { name: '현대 · 네오 브루탈', bg: '#ffe45c', fg: '#111111', tile: '#ffffff', track: '#e2e2e2', accent: '#ff5252', tabOn: '#ffffff',
+    minimal:  { name: '현대 · 미니멀 화이트', web: 'plex', bg: '#ffffff', fg: '#111111', tile: '#f1f1f1', track: '#dcdcdc', accent: '#111111', tabOn: '#ececec' },
+    brutal:   { name: '현대 · 네오 브루탈', web: 'display', bg: '#ffe45c', fg: '#111111', tile: '#ffffff', track: '#e2e2e2', accent: '#ff5252', tabOn: '#ffffff',
                 edge: '3px solid #111111', shadowCss: '5px 5px 0 #111111', radius: 10, firm: true },
-    midnight: { name: '현대 · 미드나이트', bg: '#0a0f24', bgCss: 'linear-gradient(170deg,#0a0f24 0%,#16204d 100%)', fg: '#e8edff',
+    midnight: { name: '현대 · 미드나이트', web: 'plex', bg: '#0a0f24', bgCss: 'linear-gradient(170deg,#0a0f24 0%,#16204d 100%)', fg: '#e8edff',
                 tile: '#1a2350', track: '#2b3670', accent: '#5eead4', tabOn: '#26306a' },
-    sunset:   { name: '현대 · 선셋', bg: '#d9534f', bgCss: 'linear-gradient(150deg,#ff9a3c 0%,#f2547d 50%,#7b3fbf 100%)', fg: '#ffffff',
+    sunset:   { name: '현대 · 선셋', web: 'display', bg: '#d9534f', bgCss: 'linear-gradient(150deg,#ff9a3c 0%,#f2547d 50%,#7b3fbf 100%)', fg: '#ffffff',
                 tile: 'rgba(30,10,40,0.28)', track: 'rgba(255,255,255,0.25)', accent: '#ffe38f', tabOn: 'rgba(30,10,40,0.35)', radius: 22 },
-    pastel:   { name: '현대 · 파스텔', bg: '#f5eef8', fg: '#4a3f58', tile: '#ffffff', track: '#eadff0', accent: '#e57fb0', tabOn: '#ffffff', shadow: true, radius: 24 }
+    pastel:   { name: '현대 · 파스텔', web: 'round', bg: '#f5eef8', fg: '#4a3f58', tile: '#ffffff', track: '#eadff0', accent: '#e57fb0', tabOn: '#ffffff', shadow: true, radius: 24 },
+    memo:     { name: '손글씨 · 메모지', web: 'hand', grow: 1.3, spacing: '-0.05em', bg: '#c9a877', fg: '#3a3020', tile: '#fff3a8', track: '#e6d67a', accent: '#e0533d', tabOn: '#fff3a8',
+                shadowCss: '2px 3px 0 rgba(60,40,10,0.28)', radius: 4 }
   };
   THEMES.dark = THEMES.slate; // older config files
 
@@ -79,6 +78,19 @@
     gear: 'M10.5 2h3l.5 2.6 1.7.7 2.2-1.5 2.1 2.1-1.5 2.2.7 1.7 2.600.500v3l-2.6.5-.7 1.700 1.500 2.200-2.100 2.100-2.200-1.500-1.700.700-.500 2.600h-3l-.500-2.600-1.700-.700-2.200 1.500-2.100-2.100 1.500-2.200-.700-1.700L2 13.500v-3l2.600-.500.700-1.700-1.500-2.200 2.100-2.100 2.200 1.500 1.700-.700zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z'
   };
 
+  // Korean web fonts served by the PC, so every tablet shows the same lettering.
+  var SYSTEM = '-apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", Roboto, "Helvetica Neue", sans-serif';
+  var FONTS = { pixel: 1, serif: 1, display: 1, heavy: 1, round: 1, hand: 1, plex: 1 };
+
+  function fontCss(t) {
+    if (!t.web || !FONTS[t.web]) return '';
+    var fam = 'PadFont-' + t.web, src = "src:url(/fonts/pd-" + t.web + ".woff) format('woff');";
+    // One file answers for both weights, otherwise the browser fakes a bold on top of it.
+    return '@font-face{font-family:"' + fam + '";font-weight:normal;' + src + '}\n'
+      + '@font-face{font-family:"' + fam + '";font-weight:bold;' + src + '}\n'
+      + 'body{font-family:"' + fam + '",' + SYSTEM + '}\n';
+  }
+
   function theme(name) { return THEMES[name] || THEMES.slate; }
   function has(v) { return v !== undefined && v !== null; }
 
@@ -92,9 +104,9 @@
     if (t.edgeColors) edge += 'border-color:' + t.edgeColors + (t.firm ? ' !important' : '') + ';';
     else if (t.firm) edge += 'border-color:' + t.fg + ' !important;';
     var shadow = t.shadowCss ? 'box-shadow:' + t.shadowCss + ';' : (t.shadow ? 'box-shadow:0 1px 3px rgba(20,30,50,0.16);' : '');
-    return [
+    return fontCss(t) + [
       'body{background:' + t.bg + ';' + (t.bgCss ? 'background:' + t.bgCss + ';' : '') + 'color:' + t.fg + ';'
-        + (t.font ? 'font-family:' + t.font + ';' : '') + (t.glow ? 'text-shadow:' + t.glow + ';' : '') + '}',
+        + (t.spacing ? 'letter-spacing:' + t.spacing + ';' : '') + (t.glow ? 'text-shadow:' + t.glow + ';' : '') + '}',
       '.tile{background:' + t.tile + ';border-radius:' + r + ';' + edge + shadow + '}',
       '.track,.bar{background:' + t.track + '}',
       '.fill,.bar i{background:' + t.accent + '}',

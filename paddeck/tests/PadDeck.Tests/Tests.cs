@@ -261,6 +261,17 @@ public class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Theme_fonts_are_served_and_nothing_else_is()
+    {
+        var font = await _http.GetAsync("/fonts/pd-pixel.woff");
+        Assert.Equal(HttpStatusCode.OK, font.StatusCode);
+        Assert.Equal("font/woff", font.Content.Headers.ContentType?.MediaType);
+        Assert.True((await font.Content.ReadAsByteArrayAsync()).Length > 100_000);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/fonts/edit.js")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/fonts/pd-nothing.woff")).StatusCode);
+    }
+
+    [Fact]
     public async Task Macro_runs_its_steps_in_order()
     {
         await Save(new TileConfig
