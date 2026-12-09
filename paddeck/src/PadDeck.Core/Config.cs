@@ -12,6 +12,11 @@ public sealed class PadConfig
     public bool Rounded { get; set; } = true;
     /// <summary>"en", "ko" or "auto" (follow Windows). English unless chosen otherwise.</summary>
     public string Language { get; set; } = "en";
+    /// <summary>
+    /// The language ("ko" or "en") the names that came with the starting layout are written in.
+    /// When it differs from the language in use, those names are translated once (see ConfigStore.Relabel).
+    /// </summary>
+    public string? NamesIn { get; set; }
     /// <summary>Ask the tablet browser to hide its bars on the first touch, where it can.</summary>
     public bool Fullscreen { get; set; } = true;
     public int Columns { get; set; } = 4;
@@ -100,18 +105,27 @@ public sealed partial class ConfigStore
     {
         Path = path;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
+        // The starting layout is written in the language a new config uses, not in whatever language
+        // was in effect before any config was read (on a Korean Windows that used to give Korean names
+        // under an English interface).
         if (!File.Exists(path))
-            File.WriteAllText(path, JsonSerializer.Serialize(Defaults(), Json));
-        _stamp = File.GetLastWriteTimeUtc(path);
+            File.WriteAllText(path, JsonSerializer.Serialize(Defaults(Lang.For(new PadConfig().Language)), Json));
         try
         {
             _current = Parse(File.ReadAllText(path));
+            if (Relabel(_current))
+            {
+                try { File.WriteAllText(path, JsonSerializer.Serialize(_current, Json)); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
         catch (Exception ex)
         {
             _current = Defaults();
             LastError = ex.Message;
         }
+        _stamp = File.GetLastWriteTimeUtc(path);
         Lang.Use(_current.Language);
     }
 
@@ -128,7 +142,9 @@ public sealed partial class ConfigStore
                 _stamp = stamp;
                 try
                 {
-                    _current = Parse(File.ReadAllText(Path));
+                    var parsed = Parse(File.ReadAllText(Path));
+                    Relabel(parsed);
+                    _current = parsed;
                     Lang.Use(_current.Language);
                     LastError = null;
                     Version++;
@@ -148,6 +164,7 @@ public sealed partial class ConfigStore
     {
         var text = JsonSerializer.Serialize(config, Json);
         var parsed = Parse(text);
+        Relabel(parsed);
         lock (_lock)
         {
             // The port is only read at start-up and is not the editor's to change.
@@ -263,41 +280,80 @@ public sealed partial class ConfigStore
     private static bool IsWebUrl(string? s) =>
         Uri.TryCreate(s, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
 
-    public static PadConfig Defaults() => new()
+    /// <summary>
+    /// Puts the names that came with the starting layout into the language now in use, when they are
+    /// still in the other one: the page names, the labels of its buttons, and the page a "go to page"
+    /// button points at. Names the user typed are left alone, and so is everything once it has been done
+    /// for this language (<see cref="PadConfig.NamesIn"/>).
+    /// </summary>
+    /// <returns>True when the config was changed.</returns>
+    public static bool Relabel(PadConfig cfg)
     {
+        var lang = Lang.For(cfg.Language);
+        if (cfg.NamesIn == lang) return false;
+        PadConfig from = Defaults(lang == "en" ? "ko" : "en"), to = Defaults(lang);
+        var names = new Dictionary<string, string>();
+        for (var p = 0; p < from.Pages.Count; p++)
+        {
+            names[from.Pages[p].Name] = to.Pages[p].Name;
+            for (var t = 0; t < from.Pages[p].Tiles.Count; t++)
+                if (from.Pages[p].Tiles[t].Label is { } label) names[label] = to.Pages[p].Tiles[t].Label!;
+        }
+
+        foreach (var page in cfg.Pages)
+        {
+            if (!names.TryGetValue(page.Name, out var renamed) || cfg.Pages.Any(other => other.Name == renamed)) continue;
+            foreach (var tile in cfg.Pages.SelectMany(other => other.Tiles))
+                if (tile.Action == "page" && tile.Target == page.Name) tile.Target = renamed;
+            page.Name = renamed;
+        }
+        foreach (var tile in cfg.Pages.SelectMany(page => page.Tiles))
+            if (tile.Label != null && names.TryGetValue(tile.Label, out var label)) tile.Label = label;
+        cfg.NamesIn = lang;
+        return true;
+    }
+
+    public static PadConfig Defaults() => Defaults(Lang.Current);
+
+    /// <summary>The starting layout, named in the given language ("ko" or "en").</summary>
+    public static PadConfig Defaults(string language) => Build(language, (ko, en) => language == "en" ? en : ko);
+
+    private static PadConfig Build(string language, Func<string, string, string> L) => new()
+    {
+        NamesIn = language,
         Pages =
         {
             new PageConfig
             {
-                Name = Lang.L("홈", "Home"),
+                Name = L("홈", "Home"),
                 Tiles =
                 {
                     new() { Type = "clock", Span = 2 },
-                    new() { Type = "volume", Span = 2, Label = Lang.L("볼륨", "Volume") },
-                    new() { Label = Lang.L("이전 곡", "Previous"), Icon = "prev", Action = "media.prev" },
-                    new() { Label = Lang.L("재생 / 정지", "Play / Pause"), Icon = "play", Action = "media.playPause", Color = "blue" },
-                    new() { Label = Lang.L("다음 곡", "Next"), Icon = "next", Action = "media.next" },
-                    new() { Label = Lang.L("음소거", "Mute"), Icon = "mute", Action = "volume.mute" },
-                    new() { Label = Lang.L("마이크", "Microphone"), Icon = "mic", Action = "mic.toggle", Span = 2 },
-                    new() { Label = Lang.L("화면 잠금", "Lock"), Icon = "lock", Action = "system.lock" },
-                    new() { Label = Lang.L("화면 캡처", "Screenshot"), Icon = "camera", Action = "hotkey", Keys = "win+shift+s", Color = "amber" },
+                    new() { Type = "volume", Span = 2, Label = L("볼륨", "Volume") },
+                    new() { Label = L("이전 곡", "Previous"), Icon = "prev", Action = "media.prev" },
+                    new() { Label = L("재생 / 정지", "Play / Pause"), Icon = "play", Action = "media.playPause", Color = "blue" },
+                    new() { Label = L("다음 곡", "Next"), Icon = "next", Action = "media.next" },
+                    new() { Label = L("음소거", "Mute"), Icon = "mute", Action = "volume.mute" },
+                    new() { Label = L("마이크", "Microphone"), Icon = "mic", Action = "mic.toggle", Span = 2 },
+                    new() { Label = L("화면 잠금", "Lock"), Icon = "lock", Action = "system.lock" },
+                    new() { Label = L("화면 캡처", "Screenshot"), Icon = "camera", Action = "hotkey", Keys = "win+shift+s", Color = "amber" },
                 },
             },
             new PageConfig
             {
-                Name = Lang.L("작업", "Work"),
+                Name = L("작업", "Work"),
                 Tiles =
                 {
                     new() { Type = "nowPlaying", Span = 2 },
                     new() { Type = "stats", Span = 2 },
-                    new() { Label = Lang.L("복사", "Copy"), Icon = "copy", Action = "hotkey", Keys = "ctrl+c" },
-                    new() { Label = Lang.L("붙여넣기", "Paste"), Icon = "paste", Action = "hotkey", Keys = "ctrl+v" },
-                    new() { Label = Lang.L("바탕화면", "Desktop"), Icon = "monitor", Action = "hotkey", Keys = "win+d" },
-                    new() { Type = "timer", Label = Lang.L("집중", "Focus"), Minutes = 25 },
-                    new() { Label = Lang.L("탐색기", "Files"), Icon = "folder", Action = "launch", Target = "explorer.exe", Color = "amber" },
-                    new() { Label = Lang.L("메모장", "Notepad"), Icon = "app", Action = "launch", Target = "notepad.exe", Color = "green" },
-                    new() { Label = Lang.L("웹 검색", "Search"), Icon = "link", Action = "open", Target = "https://www.google.com", Color = "blue" },
-                    new() { Label = Lang.L("모니터 끄기", "Display off"), Icon = "moon", Action = "system.displayOff", Color = "purple" },
+                    new() { Label = L("복사", "Copy"), Icon = "copy", Action = "hotkey", Keys = "ctrl+c" },
+                    new() { Label = L("붙여넣기", "Paste"), Icon = "paste", Action = "hotkey", Keys = "ctrl+v" },
+                    new() { Label = L("바탕화면", "Desktop"), Icon = "monitor", Action = "hotkey", Keys = "win+d" },
+                    new() { Type = "timer", Label = L("집중", "Focus"), Minutes = 25 },
+                    new() { Label = L("탐색기", "Files"), Icon = "folder", Action = "launch", Target = "explorer.exe", Color = "amber" },
+                    new() { Label = L("메모장", "Notepad"), Icon = "app", Action = "launch", Target = "notepad.exe", Color = "green" },
+                    new() { Label = L("웹 검색", "Search"), Icon = "link", Action = "open", Target = "https://www.google.com", Color = "blue" },
+                    new() { Label = L("모니터 끄기", "Display off"), Icon = "moon", Action = "system.displayOff", Color = "purple" },
                 },
             },
         },

@@ -219,6 +219,54 @@ public class ConfigTests
         Assert.Throws<JsonException>(() => ConfigStore.Parse(json));
 
     [Fact]
+    public void Starting_names_follow_the_language_and_typed_names_stay()
+    {
+        var dir = Directory.CreateTempSubdirectory("paddeck-test").FullName;
+        var path = Path.Combine(dir, "config.json");
+        try
+        {
+            // A config made by an earlier build: Korean starting names under the English setting.
+            var old = ConfigStore.Defaults("ko");
+            old.Language = "en";
+            old.NamesIn = null;
+            old.Pages[0].Tiles.Add(new TileConfig { Label = "작업", Icon = "folder", Action = "page", Target = "작업" });
+            old.Pages[1].Tiles.Add(new TileConfig { Label = "내 버튼", Action = "hotkey", Keys = "ctrl+s" });
+            File.WriteAllText(path, JsonSerializer.Serialize(old, ConfigStore.Json));
+
+            Lang.Forced = null; // let the setting in the file decide
+            var store = new ConfigStore(path);
+            var cfg = store.Current;
+            Assert.Equal(new[] { "Home", "Work" }, cfg.Pages.Select(p => p.Name));
+            Assert.Equal("Volume", cfg.Pages[0].Tiles[1].Label);
+            Assert.Equal("Work", cfg.Pages[0].Tiles[^1].Target);
+            Assert.Equal("Work", cfg.Pages[0].Tiles[^1].Label);
+            Assert.Equal("내 버튼", cfg.Pages[1].Tiles[^1].Label);
+            Assert.Equal("en", cfg.NamesIn);
+            Assert.Equal("Home", ConfigStore.Parse(File.ReadAllText(path)).Pages[0].Name);
+
+            // Done once: a Korean name typed afterwards is the user's and stays.
+            cfg.Pages[0].Name = "홈";
+            store.Save(cfg);
+            Assert.Equal("홈", store.Current.Pages[0].Name);
+
+            // Changing the language translates the starting names again, and only those.
+            cfg = store.Current;
+            cfg.Pages[0].Name = "Home";
+            cfg.Language = "ko";
+            store.Save(cfg);
+            Assert.Equal(new[] { "홈", "작업" }, store.Current.Pages.Select(p => p.Name));
+            Assert.Equal("작업", store.Current.Pages[0].Tiles[^1].Target);
+            Assert.Equal("내 버튼", store.Current.Pages[1].Tiles[^1].Label);
+
+            // A new config is English, whatever language Windows is shown in.
+            var fresh = new ConfigStore(Path.Combine(dir, "new.json"));
+            Assert.Equal("Home", fresh.Current.Pages[0].Name);
+            Assert.Equal("en", fresh.Current.NamesIn);
+        }
+        finally { Lang.Forced = "ko"; }
+    }
+
+    [Fact]
     public void Broken_edit_keeps_last_good_config_and_good_edit_bumps_version()
     {
         var dir = Directory.CreateTempSubdirectory("paddeck-test").FullName;
