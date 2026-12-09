@@ -602,4 +602,12 @@ public class ServerTests : IAsyncLifetime
         Assert.True(ConfigStore.Parse("{\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Fullscreen);
         Assert.False(ConfigStore.Parse("{\"fullscreen\":false,\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Fullscreen);
     }
+
+    [Theory]
+    [InlineData("DESKTOP-AB12CD", "desktop-ab12cd.local")]
+    [InlineData("거실PC", null)]
+    [InlineData("my pc", null)]
+    [InlineData("", null)]
+    public void Local_name_is_only_offered_when_it_fits_a_web_address(string machine, string? expected)
+        => Assert.Equal(expected, NetInfo.LocalName(machine));
 }

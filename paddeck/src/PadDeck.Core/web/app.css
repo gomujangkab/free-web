@@ -22,28 +22,31 @@ body {
 .tile.flash-bad { background: #7a2a2a !important; color: #fff !important; }
 .empty { position: absolute; top: 45%; left: 0; right: 0; text-align: center; opacity: 0.5; font-size: 16px; }
 
-.tile .mid { position: absolute; left: 0; right: 0; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); padding: 0 10px; }
+.tile .mid { position: absolute; left: 0; right: 0; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); padding: 0 8%; font-size: 16px; }
 .tile svg { display: block; margin: 0 auto; fill: currentColor; }
 .tile .glyph { display: block; line-height: 1.1; }
-.tile .label { display: block; margin-top: 0.5em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.86; }
+.tile .label { display: block; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 0.5em; font-weight: 600; line-height: 1.25; max-height: 2.5em; overflow: hidden; word-break: keep-all; overflow-wrap: break-word; word-wrap: break-word; opacity: 0.86; }
+.tile .label.free { display: block; -webkit-line-clamp: none; max-height: none; }
 .tile .sub { display: block; margin-top: 0.25em; font-weight: 600; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile .big { display: block; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+.tile .big { display: block; font-weight: 700; line-height: 1; letter-spacing: -0.02em; white-space: nowrap; }
 
 /* state-driven tiles */
 .tile.alert { background: #c23a3a !important; color: #fff !important; border-color: #c23a3a !important; }
 .tile.is-off { opacity: 0.55; }
 
-.clock .date { display: block; margin-top: 0.5em; opacity: 0.7; font-weight: 600; }
+.clock .date { display: block; margin-top: 0.5em; opacity: 0.7; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* volume slider and meters */
-.head { display: block; font-weight: 600; opacity: 0.86; }
+.head { display: block; font-weight: 600; opacity: 0.86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vol .head { position: relative; text-align: left; margin: 0 6px; padding-right: 2.4em; }
+.vol .num { position: absolute; right: 0; top: 0; }
 .track { position: relative; margin: 0.7em 6px 0; border-radius: 999px; overflow: hidden; cursor: pointer; }
 .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
 .vol.is-muted .fill { opacity: 0.4; }
 
-.stats .row { display: block; text-align: left; margin: 0 6px; }
+.stats .row { display: block; text-align: left; margin: 0 2px; }
 .stats .row + .row { margin-top: 0.7em; }
-.stats .cap { display: block; font-weight: 600; opacity: 0.86; }
+.stats .cap { display: block; font-weight: 600; opacity: 0.86; overflow: hidden; }
 .stats .cap b { float: right; }
 .bar { display: block; position: relative; margin-top: 0.35em; border-radius: 999px; overflow: hidden; }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }

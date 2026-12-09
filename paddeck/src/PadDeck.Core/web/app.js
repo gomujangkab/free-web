@@ -133,8 +133,8 @@
     var code = '';
     var busy = false;
     var box = el('div', 'pair');
-    box.appendChild(el('h1', null, 'PC와 연결'));
-    box.appendChild(el('p', null, 'PC의 PadDeck 창에 표시된 6자리 코드를 입력하세요.'));
+    box.appendChild(el('h1', null, 'Connect to your PC'));
+    box.appendChild(el('p', null, 'Enter the 6-digit code shown in the PadDeck window on your PC.'));
     var digits = el('div', 'digits');
     var cells = [];
     var i;
@@ -160,9 +160,9 @@
         }
         code = '';
         paint();
-        if (status === 429) msg.textContent = '시도가 너무 많습니다. ' + ((data && data.retryAfter) || 30) + '초 뒤에 새 코드로 다시 해 주세요.';
-        else if (status === 403) msg.textContent = '코드가 맞지 않습니다.';
-        else msg.textContent = 'PC에 연결할 수 없습니다.';
+        if (status === 429) msg.textContent = 'Too many tries. Wait ' + ((data && data.retryAfter) || 30) + ' seconds, then use the new code.';
+        else if (status === 403) msg.textContent = 'That code is not right.';
+        else msg.textContent = 'Cannot reach the PC.';
       });
     }
 
@@ -338,6 +338,7 @@
       c.date.textContent = (c.name ? c.name + ' · ' : '') + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + DAYS[d.getUTCDay()] + '요일';
     }
     for (i = 0; i < live.timers.length; i++) paintTimer(live.timers[i], now);
+    fitAll();
   }
 
   function timerOf(t) {
@@ -427,13 +428,14 @@
   function buildSlider(t, tile, h) {
     tile.className += ' vol';
     var mid = el('div', 'mid');
+    tile._mid = mid;
     var head = el('span', 'head');
-    head.style.fontSize = Math.max(13, Math.round(h * 0.15)) + 'px';
-    head.appendChild(document.createTextNode((t.label || '볼륨') + ' '));
+    px(head, Math.max(13, h * 0.15));
     var num = el('span', 'num', '');
     head.appendChild(num);
+    head.appendChild(document.createTextNode(t.label || '볼륨'));
     var track = el('div', 'track');
-    track.style.height = Math.max(22, Math.round(h * 0.24)) + 'px';
+    tall(track, Math.max(22, h * 0.24));
     var fill = el('div', 'fill');
     track.appendChild(fill);
     mid.appendChild(head);
@@ -498,7 +500,56 @@
     return v;
   }
 
-  function px(e, n) { e.style.fontSize = Math.round(n) + 'px'; }
+  function tall(e, n) { e._ht = n; e.style.height = Math.round(n) + 'px'; }
+  function px(e, n) { e._fs = n; e.style.fontSize = Math.round(n) + 'px'; }
+
+  // ---------- keeping text inside its tile ----------
+  // Every tile is laid out at its ideal size first, then shrunk step by step until nothing
+  // sticks out. Lines that may be cut with "…" only shrink a little before they are cut.
+
+  function scaleTile(mid, k) {
+    var all = mid.getElementsByTagName('*'), i, e;
+    mid.style.fontSize = Math.max(7, Math.round(16 * k)) + 'px';   // margins are in em
+    for (i = 0; i < all.length; i++) {
+      e = all[i];
+      if (e._fs) e.style.fontSize = Math.max(7, Math.round(e._fs * k)) + 'px';
+      if (e._ht) e.style.height = Math.max(3, Math.round(e._ht * k)) + 'px';
+      if (e._sz) {
+        var s = Math.max(10, Math.round(e._sz * k));
+        e.setAttribute('width', s); e.setAttribute('height', s);
+        e.style.width = s + 'px'; e.style.height = s + 'px';
+      }
+    }
+  }
+
+  function sticksOut(tile, mid, k) {
+    if (mid.offsetHeight > tile.clientHeight - 10) return true;
+    var all = mid.getElementsByTagName('*'), i, e, c;
+    for (i = 0; i < all.length; i++) {
+      e = all[i];
+      c = ' ' + (e.getAttribute('class') || '') + ' ';
+      var strict = c.indexOf(' big ') >= 0;
+      var soft = c.indexOf(' sub ') >= 0 || c.indexOf(' title ') >= 0 || c.indexOf(' head ') >= 0 || c.indexOf(' date ') >= 0 || c.indexOf(' cap ') >= 0;
+      if ((strict || (soft && k > 0.72)) && e.scrollWidth > e.clientWidth + 1) return true;
+    }
+    return false;
+  }
+
+  function fitTile(tile) {
+    var mid = tile._mid;
+    if (!mid) return;
+    var sig = mid.textContent;
+    if (tile._sig === sig) return;
+    tile._sig = sig;
+    var k = 1;
+    scaleTile(mid, k);
+    while (k > 0.3 && sticksOut(tile, mid, k)) { k *= 0.92; scaleTile(mid, k); }
+  }
+
+  function fitAll() {
+    if (!live) return;
+    for (var id in live.tiles) if (live.tiles.hasOwnProperty(id)) fitTile(live.tiles[id]);
+  }
 
   function render() {
     var page = layout.pages[pageIndex];
@@ -538,6 +589,7 @@
       grid.appendChild(cell);
       live.tiles[t.id] = tile;
       var mid = el('div', 'mid');
+      tile._mid = mid;
       var sub;
 
       if (preview) {
@@ -604,7 +656,7 @@
         if (licon) mid.appendChild(licon);
         var ltext = el('span', 'label', t.label || '');
         px(ltext, Math.max(14, h * 0.17));
-        ltext.style.whiteSpace = 'normal';
+        ltext.className += ' free';
         if (!licon) ltext.style.marginTop = '0';
         mid.appendChild(ltext);
         tile.appendChild(mid);
@@ -624,7 +676,7 @@
           var val = el('b', null, '–');
           cap.appendChild(val);
           var bar = el('span', 'bar');
-          bar.style.height = Math.max(6, Math.round(h * 0.07)) + 'px';
+          tall(bar, Math.max(6, h * 0.07));
           var fillBar = el('i');
           bar.appendChild(fillBar);
           row.appendChild(cap); row.appendChild(bar);
@@ -642,11 +694,14 @@
         made.batRow.style.display = 'none';
         // Three rows have to share the height two rows had.
         made.fit = function (rowsShown) {
+          if (made.rows === rowsShown) return;
+          made.rows = rowsShown;
+          tile._sig = null;
           var k = rowsShown === 3 ? 0.72 : 1;
           var caps = mid.querySelectorAll('.cap'), bars = mid.querySelectorAll('.bar'), rws = mid.querySelectorAll('.row');
           for (var q = 0; q < caps.length; q++) {
             px(caps[q], Math.max(11, h * 0.125 * k));
-            bars[q].style.height = Math.max(5, Math.round(h * 0.07 * k)) + 'px';
+            tall(bars[q], Math.max(5, h * 0.07 * k));
             rws[q].style.marginTop = q === 0 ? '0' : (0.7 * k) + 'em';
           }
         };
