@@ -96,3 +96,9 @@ dotnet run --project src/PadDeck.DevHost # 가짜 동작으로 서버만 실행 
 ## 글꼴
 
 테마에 쓰는 한글 글꼴(Galmuri11, 나눔명조, 도현, 검은고딕, 주아, 개구, IBM Plex Sans KR)은 모두 SIL Open Font License 1.1이며, 저작권 표시와 라이선스 전문은 `src/PadDeck.Core/web/fonts/FONT-LICENSES.md`에 있습니다.
+
+## 소개 페이지와 홍보 영상
+
+- `site/index.html` — 소개 페이지(정적 파일, 그대로 어느 호스팅에나 올릴 수 있음). 구매·다운로드 주소는 파일 아래쪽 `BUY_URL`에 넣습니다.
+- `site/paddeck-promo-vertical.mp4`(릴스·쇼츠용 1080×1920), `site/paddeck-promo-wide.mp4`(1920×1080) — 23초, 소리 없음.
+- 영상은 `promo/storyboard.html`을 고친 뒤 `node promo/render.js <출력.mp4> <가로> <세로>`로 다시 만듭니다(Playwright, ffmpeg 필요).

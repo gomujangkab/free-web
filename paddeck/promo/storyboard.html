@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>PadDeck promo storyboard</title>
+<style>
+@font-face { font-family: "Plex"; src: url(../site/fonts/pd-plex.woff) format("woff"); font-weight: normal; }
+@font-face { font-family: "Plex"; src: url(../site/fonts/pd-plex.woff) format("woff"); font-weight: bold; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0b0e13; color: #f2f5f9; font-family: "Plex", sans-serif; }
+body { --u: 1vw; }
+@media (orientation: landscape) { body { --u: 1vh; } }   /* one unit = 1% of the short side */
+
+.stage { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 0%, #1b2536 0%, #0b0e13 62%); }
+.glow { position: absolute; left: 50%; top: 52%; width: calc(var(--u) * 120); height: calc(var(--u) * 120); transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(59,130,246,0.30), rgba(59,130,246,0)); }
+
+/* everything on a timeline: appears at --at, leaves after --len (milliseconds) */
+.seq { opacity: 0; animation: show calc(var(--len) * 1ms) linear calc(var(--at) * 1ms) both; }
+@keyframes show { 0% { opacity: 0; transform: translateY(calc(var(--u) * 3)); } 7% { opacity: 1; transform: none; } 93% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(calc(var(--u) * -2)); } }
+.stay { opacity: 0; animation: stay 500ms ease-out calc(var(--at) * 1ms) both; }
+@keyframes stay { from { opacity: 0; } to { opacity: 1; } }
+
+.caption { position: absolute; left: 6%; right: 6%; top: 11%; text-align: center; font-size: calc(var(--u) * 8.2); line-height: 1.22; font-weight: bold; letter-spacing: -0.02em; }
+.caption small { display: block; margin-top: calc(var(--u) * 2.4); font-size: calc(var(--u) * 4); opacity: 0.66; letter-spacing: 0; }
+.caption b { color: #6aa5ff; }
+@media (orientation: landscape) { .caption { top: 5%; font-size: calc(var(--u) * 6.4); } .caption br { display: none; } .caption small { font-size: calc(var(--u) * 3.2); margin-top: calc(var(--u) * 1.2); } }
+
+/* tablet */
+.tablet { position: absolute; left: 50%; top: 56%; width: calc(var(--u) * 90); aspect-ratio: 4 / 3.06; transform: translate(-50%, -50%);
+  background: #05070a; border-radius: calc(var(--u) * 4.4); padding: calc(var(--u) * 3); box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 12) rgba(0,0,0,0.6), inset 0 0 0 calc(var(--u) * 0.3) #2a303a; }
+@media (orientation: landscape) { .tablet { top: 58%; width: calc(var(--u) * 78); } }
+.tablet::before { content: ""; position: absolute; left: calc(var(--u) * 1.2); top: 50%; width: calc(var(--u) * 0.9); height: calc(var(--u) * 0.9); margin-top: calc(var(--u) * -0.45); border-radius: 50%; background: #1b2028; }
+.screen { position: relative; width: 100%; height: 100%; border-radius: calc(var(--u) * 1.4); overflow: hidden; background: #000; }
+.screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tabletwrap { position: absolute; inset: 0; animation: tabletlife 23000ms linear both; }
+@keyframes tabletlife {
+  0% { opacity: 0; transform: scale(0.94); } 3% { opacity: 1; transform: scale(0.94); } 13% { transform: scale(0.94); } 17% { transform: scale(1); }
+  57% { opacity: 1; transform: scale(1); } 59.5% { opacity: 0; transform: scale(0.96); } 100% { opacity: 0; } }
+.dust { position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,0.10), rgba(255,255,255,0) 45%); animation: dust 23000ms linear both; }
+@keyframes dust { 0%, 13% { opacity: 1; } 16%, 100% { opacity: 0; } }
+
+.tap { position: absolute; width: 16%; aspect-ratio: 1; margin: -8% 0 0 -8%; border-radius: 50%; border: calc(var(--u) * 0.7) solid #fff; opacity: 0;
+  animation: tap 800ms ease-out calc(var(--at) * 1ms) both; }
+@keyframes tap { 0% { opacity: 0; transform: scale(0.3); background: rgba(255,255,255,0.55); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5); background: rgba(255,255,255,0); } }
+
+.chip { position: absolute; left: 0; right: 0; bottom: 9%; text-align: center; }
+.chip span { display: inline-block; padding: calc(var(--u) * 1.6) calc(var(--u) * 4); border-radius: 999px; background: rgba(255,255,255,0.10); font-size: calc(var(--u) * 4.2); white-space: nowrap; }
+@media (orientation: landscape) { .chip { bottom: 2.5%; } .chip span { font-size: calc(var(--u) * 3.2); padding: calc(var(--u) * 1) calc(var(--u) * 3); } }
+
+/* editor window */
+.windowwrap { position: absolute; inset: 0; }
+.window { position: absolute; left: 50%; top: 57%; width: calc(var(--u) * 94); transform: translate(-50%, -50%); border-radius: calc(var(--u) * 2); overflow: hidden;
+  box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 12) rgba(0,0,0,0.6); background: #dfe4ea; }
+@media (orientation: landscape) { .window { top: 59%; width: calc(var(--u) * 104); } }
+.window .bar { height: calc(var(--u) * 4.4); background: #cfd6df; display: flex; align-items: center; gap: calc(var(--u) * 1.1); padding-left: calc(var(--u) * 2); }
+.window .bar i { width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); border-radius: 50%; background: #9aa5b3; }
+.window img { display: block; width: 100%; }
+
+.points { position: absolute; left: 8%; right: 8%; top: 30%; }
+@media (orientation: landscape) { .points { top: 22%; left: 50%; right: auto; width: calc(var(--u) * 110); margin-left: calc(var(--u) * -55); } }
+.point { display: flex; align-items: center; gap: calc(var(--u) * 4); margin-bottom: calc(var(--u) * 7); font-size: calc(var(--u) * 5.6); line-height: 1.3; font-weight: bold; letter-spacing: -0.01em; }
+.point i { flex: none; width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-radius: calc(var(--u) * 3); background: #3b82f6; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: calc(var(--u) * 5.6); }
+@media (orientation: landscape) { .point { font-size: calc(var(--u) * 5.4); margin-bottom: calc(var(--u) * 4.4); } .point i { width: calc(var(--u) * 9); height: calc(var(--u) * 9); font-size: calc(var(--u) * 4.6); } }
+
+.end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.logo { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.8); width: calc(var(--u) * 24); height: calc(var(--u) * 24); margin-bottom: calc(var(--u) * 6); }
+.logo i { border-radius: calc(var(--u) * 3); background: #2b3545; } .logo i:nth-child(2) { background: #3b82f6; }
+.end h1 { font-size: calc(var(--u) * 15); letter-spacing: -0.03em; line-height: 1; }
+.end p { margin-top: calc(var(--u) * 4); font-size: calc(var(--u) * 5.2); opacity: 0.72; }
+.end .os { margin-top: calc(var(--u) * 7); padding: calc(var(--u) * 1.8) calc(var(--u) * 5); border-radius: 999px; background: #3b82f6; font-size: calc(var(--u) * 4.4); font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="glow"></div>
+
+  <div class="caption seq" style="--at:300;--len:2900">서랍 속에 잠든 <br>오래된 태블릿</div>
+  <div class="caption seq" style="--at:3300;--len:4700"><b>PC 버튼판</b>으로 <br>다시 씁니다<small>음악 · 볼륨 · 앱 실행 · 단축키를 터치 한 번에</small></div>
+  <div class="caption seq" style="--at:8100;--len:5300">테마 19가지 <br><b>글꼴까지</b> 바뀝니다</div>
+  <div class="caption seq" style="--at:13600;--len:3900">버튼은 PC에서 <br><b>눌러서 편집</b><small>바꾸면 태블릿에 바로 반영</small></div>
+
+  <div class="tabletwrap">
+    <div class="tablet"><div class="screen">
+      <div class="dust"></div>
+      <img class="stay" style="--at:3300" src="../site/img/pad-slate.jpg" alt="">
+      <div class="tap" style="--at:5000; left:37.5%; top:35%"></div>
+      <div class="tap" style="--at:6400; left:12.5%; top:81%"></div>
+      <img class="stay" style="--at:8300"  src="../site/img/pad-glass.jpg" alt="">
+      <img class="stay" style="--at:9150"  src="../site/img/pad-terminal.jpg" alt="">
+      <img class="stay" style="--at:10000" src="../site/img/pad-neon.jpg" alt="">
+      <img class="stay" style="--at:10850" src="../site/img/pad-brutal.jpg" alt="">
+      <img class="stay" style="--at:11700" src="../site/img/pad-pastel.jpg" alt="">
+      <img class="stay" style="--at:12550" src="../site/img/pad-memo.jpg" alt="">
+    </div></div>
+  </div>
+  <div class="chip seq" style="--at:8300;--len:850"><span>글래스</span></div>
+  <div class="chip seq" style="--at:9150;--len:850"><span>초록 터미널</span></div>
+  <div class="chip seq" style="--at:10000;--len:850"><span>80년대 네온</span></div>
+  <div class="chip seq" style="--at:10850;--len:850"><span>네오 브루탈</span></div>
+  <div class="chip seq" style="--at:11700;--len:850"><span>파스텔</span></div>
+  <div class="chip seq" style="--at:12550;--len:900"><span>손글씨 메모지</span></div>
+
+  <div class="windowwrap seq" style="--at:13700;--len:3800"><div class="window"><div class="bar"><i></i><i></i><i></i></div><img src="../site/img/editor.jpg" alt=""></div></div>
+
+  <div class="points">
+    <div class="point seq" style="--at:17600;--len:2500"><i>1</i>태블릿에 앱 설치 없음 <br>브라우저만 있으면 됩니다</div>
+    <div class="point seq" style="--at:17950;--len:2150"><i>2</i>집 와이파이 안에서만 동작</div>
+    <div class="point seq" style="--at:18300;--len:1800"><i>3</i>6자리 코드로 연결</div>
+  </div>
+
+  <div class="end seq" style="--at:20200;--len:4000">
+    <div class="logo"><i></i><i></i><i></i><i></i></div>
+    <h1>PadDeck</h1>
+    <p>오래된 태블릿의 두 번째 직업</p>
+    <div class="os">Windows 10 · 11</div>
+  </div>
+</div>
+</body>
+</html>
