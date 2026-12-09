@@ -88,6 +88,14 @@ internal static class Program
                 lines.Add($"editor-without-key={(int)noKey.StatusCode} editor-with-key={(int)keyed.StatusCode}");
                 ok &= (int)noKey.StatusCode == 403 && (int)keyed.StatusCode == 200;
             }
+            foreach (var lang in new[] { "en", "ko" })
+            {
+                Lang.Forced = lang;
+                using var window = new StatusForm(config, new DeviceStore(Path.Combine(dir, "devices.json")), new PairingManager(), 8765, () => { });
+                lines.Add($"statusWindow[{lang}]=" + window.LayoutReport(out var fits));
+                ok &= fits;
+            }
+            Lang.Forced = null;
             Task.Run(async () => await server.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
             lines.Add("addresses=" + NetInfo.LocalAddresses().Count);
         }

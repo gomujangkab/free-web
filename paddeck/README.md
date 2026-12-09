@@ -75,8 +75,8 @@ dotnet publish src/PadDeck.Windows -c Release -r win-x64 --self-contained true -
 
 ## 언어 (한국어 / English)
 
-버튼 편집 화면 위쪽의 "언어"에서 자동 / 한국어 / English 를 고릅니다. 자동은 Windows 표시 언어를 따릅니다(한국어 Windows면 한국어, 그 외는 영어).
-태블릿 화면과 편집 화면은 바로 바뀌고, 트레이 메뉴와 상태 창은 PadDeck을 다시 켜면 바뀝니다. 내가 직접 지은 버튼 이름은 번역되지 않습니다.
+기본은 영어입니다. PC의 PadDeck 창 아래쪽 "Language / 언어" 또는 버튼 편집 화면 위쪽의 "언어"에서 English / 한국어 / 자동을 고릅니다. 자동은 Windows 표시 언어를 따릅니다(한국어 Windows면 한국어, 그 외는 영어).
+PadDeck 창에서 바꾸면 창과 트레이 메뉴, 태블릿 화면이 바로 바뀝니다. 편집 화면에서 바꾼 경우 트레이 메뉴와 창은 PadDeck을 다시 켜면 바뀝니다. 내가 직접 지은 버튼 이름은 번역되지 않습니다.
 
 ## 보안
 

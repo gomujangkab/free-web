@@ -667,7 +667,8 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal("en", Lang.Resolve("en"));
         Assert.Equal("ko", Lang.Resolve("ko"));
         Assert.Contains(Lang.Resolve("auto"), new[] { "ko", "en" });
-        Assert.Equal("auto", ConfigStore.Parse("{\"language\":\"fr\",\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Language);
+        Assert.Equal("en", ConfigStore.Parse("{\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Language);
+        Assert.Equal("en", ConfigStore.Parse("{\"language\":\"fr\",\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Language);
         try
         {
             Lang.Forced = "en";

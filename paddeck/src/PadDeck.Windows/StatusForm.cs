@@ -15,7 +15,10 @@ internal sealed class StatusForm : Form
     private readonly Label _note = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
 
-    public StatusForm(ConfigStore config, DeviceStore devices, PairingManager pairing, int port, Action openEditor)
+    private readonly TableLayoutPanel _layout;
+
+    /// <param name="languageChanged">Called after the language was changed here, so the caller can rebuild this window and its menu.</param>
+    public StatusForm(ConfigStore config, DeviceStore devices, PairingManager pairing, int port, Action openEditor, Action? languageChanged = null)
     {
         _config = config;
         _devices = devices;
@@ -27,11 +30,20 @@ internal sealed class StatusForm : Form
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(460, 460);
+        // The window grows to fit its contents: the number of addresses and the length of the text vary.
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Font = new Font("Segoe UI", 10f);
         BackColor = Color.White;
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(24, 18, 24, 18) };
+        var layout = _layout = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(460, 0),
+            ColumnCount = 1,
+            Padding = new Padding(24, 18, 24, 18),
+        };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         layout.Controls.Add(Caption(Lang.L("1. 태블릿을 PC와 같은 Wi-Fi에 연결하고, 브라우저에서 이 주소를 여세요", "1. Connect the tablet to the same Wi-Fi as this PC and open this address in its browser")));
@@ -64,12 +76,51 @@ internal sealed class StatusForm : Form
         _note.AutoSize = true;
         _note.MaximumSize = new Size(410, 0);
         _note.ForeColor = Color.DimGray;
+        _note.Margin = new Padding(0, 0, 0, 14);
         layout.Controls.Add(_note);
+
+        // Both names are shown in both languages so the switch can be found from either.
+        var languages = new[] { "en", "ko", "auto" };
+        var language = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, Margin = new Padding(8, 0, 0, 0) };
+        language.Items.AddRange(new object[] { "English", "한국어", Lang.L("자동 (Windows 언어)", "Automatic (Windows language)") });
+        language.SelectedIndex = Math.Max(0, Array.IndexOf(languages, _config.Current.Language));
+        language.SelectedIndexChanged += (_, _) =>
+        {
+            var chosen = languages[language.SelectedIndex];
+            var current = _config.Current;
+            if (current.Language == chosen) return;
+            try
+            {
+                current.Language = chosen;
+                _config.Save(current);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "PadDeck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (languageChanged != null) BeginInvoke(languageChanged);
+        };
+        var languageRow = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0) };
+        languageRow.Controls.Add(new Label { Text = "Language / 언어", AutoSize = true, Margin = new Padding(0, 6, 0, 0) });
+        languageRow.Controls.Add(language);
+        layout.Controls.Add(languageRow);
 
         Controls.Add(layout);
         _timer.Tick += (_, _) => Refresh2();
         _timer.Start();
         Refresh2();
+    }
+
+    /// <summary>For the build self-test: is every part of the window inside it?</summary>
+    internal string LayoutReport(out bool fits)
+    {
+        _ = Handle;
+        PerformLayout();
+        fits = _layout.Right <= ClientSize.Width && _layout.Bottom <= ClientSize.Height;
+        foreach (Control c in _layout.Controls)
+            fits &= c.Left >= 0 && c.Top >= 0 && c.Right <= _layout.ClientSize.Width && c.Bottom <= _layout.ClientSize.Height;
+        return $"{ClientSize.Width}x{ClientSize.Height} " + (fits ? "fits" : "CLIPPED");
     }
 
     private static Label Caption(string text) => new()

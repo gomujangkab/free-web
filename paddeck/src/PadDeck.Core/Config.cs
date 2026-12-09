@@ -10,8 +10,8 @@ public sealed class PadConfig
     public int Port { get; set; } = 7420;
     public string Theme { get; set; } = "slate";
     public bool Rounded { get; set; } = true;
-    /// <summary>"auto" (follow Windows), "ko" or "en".</summary>
-    public string Language { get; set; } = "auto";
+    /// <summary>"en", "ko" or "auto" (follow Windows). English unless chosen otherwise.</summary>
+    public string Language { get; set; } = "en";
     /// <summary>Ask the tablet browser to hide its bars on the first touch, where it can.</summary>
     public bool Fullscreen { get; set; } = true;
     public int Columns { get; set; } = 4;
@@ -170,7 +170,7 @@ public sealed partial class ConfigStore
         var cfg = JsonSerializer.Deserialize<PadConfig>(text, Json)
                   ?? throw new JsonException(Lang.L("설정이 비어 있습니다", "The settings are empty"));
         if (cfg.Port is < 1024 or > 65535) throw new JsonException(Lang.L("port 는 1024~65535 사이여야 합니다", "port must be between 1024 and 65535"));
-        if (cfg.Language is not ("ko" or "en")) cfg.Language = "auto";
+        if (cfg.Language is not ("ko" or "en" or "auto")) cfg.Language = "en";
         if (cfg.Columns is < 2 or > 8) throw new JsonException(Lang.L("columns 는 2~8 사이여야 합니다", "columns must be between 2 and 8"));
         if (string.IsNullOrWhiteSpace(cfg.Theme) || cfg.Theme.Length > 24) cfg.Theme = "slate";
         cfg.Pages ??= new();

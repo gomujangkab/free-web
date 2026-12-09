@@ -18,8 +18,8 @@ internal sealed class TrayContext : ApplicationContext
     private readonly string _dataDir;
     private readonly NotifyIcon _icon;
     private readonly Icon _image;
-    private readonly ToolStripMenuItem _unpairItem;
-    private readonly ToolStripMenuItem _autostartItem;
+    private ToolStripMenuItem _unpairItem = null!;
+    private ToolStripMenuItem _autostartItem = null!;
     private StatusForm? _status;
 
     public TrayContext(ConfigStore config, DeviceStore devices, PairingManager pairing, PadServer server, string dataDir)
@@ -31,6 +31,21 @@ internal sealed class TrayContext : ApplicationContext
         _dataDir = dataDir;
         _image = DrawIcon();
 
+        _icon = new NotifyIcon
+        {
+            Icon = _image,
+            Text = "PadDeck",
+            ContextMenuStrip = BuildMenu(),
+            Visible = true,
+        };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
+
+        // Nothing paired yet: show the address and code straight away.
+        if (_devices.Count == 0) ShowStatus();
+    }
+
+    private ContextMenuStrip BuildMenu()
+    {
         var menu = new ContextMenuStrip();
         menu.Items.Add(Lang.L("연결 정보 / 페어링 코드", "Connection and pairing code"), null, (_, _) => ShowStatus());
         menu.Items.Add(Lang.L("버튼 편집", "Edit buttons"), null, (_, _) => Open(_server.EditorUrl, ""));
@@ -49,25 +64,27 @@ internal sealed class TrayContext : ApplicationContext
             _unpairItem.Enabled = _devices.Count > 0;
             _autostartItem.Checked = IsAutostart();
         };
+        return menu;
+    }
 
-        _icon = new NotifyIcon
-        {
-            Icon = _image,
-            Text = "PadDeck",
-            ContextMenuStrip = menu,
-            Visible = true,
-        };
-        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatus(); };
-
-        // Nothing paired yet: show the address and code straight away.
-        if (_devices.Count == 0) ShowStatus();
+    /// <summary>The language was changed in the status window: say everything again in the new one.</summary>
+    private void LanguageChanged()
+    {
+        var old = _icon.ContextMenuStrip;
+        _icon.ContextMenuStrip = BuildMenu();
+        old?.Dispose();
+        var at = _status is { IsDisposed: false } ? _status.Location : (Point?)null;
+        _status?.Close();
+        _status = null;
+        ShowStatus();
+        if (at != null && _status != null) _status.Location = at.Value;
     }
 
     private void ShowStatus()
     {
         if (_status == null || _status.IsDisposed)
         {
-            _status = new StatusForm(_config, _devices, _pairing, _server.Port, () => Open(_server.EditorUrl, "")) { Icon = _image };
+            _status = new StatusForm(_config, _devices, _pairing, _server.Port, () => Open(_server.EditorUrl, ""), LanguageChanged) { Icon = _image };
             _status.Show();
         }
         if (_status.WindowState == FormWindowState.Minimized) _status.WindowState = FormWindowState.Normal;
