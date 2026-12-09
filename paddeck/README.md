@@ -130,7 +130,7 @@ node tools/license.mjs check <키>           # 키 내용과 서명 확인
 3. ✅ 2026-12-09 (시험 모드 값, Philip이 입력) Cloudflare Pages `paddeck` 프로젝트에 값 세 개를 넣는다: `STRIPE_SECRET_KEY`(비밀, Checkout Sessions 읽기 전용 제한 키 권장), `STRIPE_PAYMENT_LINK`(`plink_...`), `LICENSE_PRIVATE_KEY`(비밀, `~/.paddeck-license/private.pem` 내용).
 4. ✅ 2026-12-09 배포함. `/thanks`가 응답하고, 없는 결제 번호에 404(Stripe가 키를 받아들임)를 돌려주는 것까지 확인. 시험 결제는 아직. 배포는 `functions/`가 보이도록 **`paddeck` 폴더에서** 한다: `npx wrangler pages deploy site --project-name paddeck --branch main`
 5. ✅ 2026-12-09 시험 결제 확인(Philip이 결제): 결제 후 `/thanks`가 200과 `test` 키를 냈고, 그 키는 `tools/license.mjs check`에서 우리 서명으로 확인됐다. **남은 것: 실제 모드로 바꾸기** — 실제 모드 상품·Payment Link를 만들고 `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK`를 실제 값으로 바꾼 뒤 다시 배포. 원래 항목: Stripe 시험 모드로 한 번 결제해 `test` 키가 나오는지 본 뒤, 실제 키로 바꾼다.
-6. `site/index.html`과 `site/en/index.html`의 `BUY_URL`에 Payment Link 주소를 넣고, darimoa.com 제품 목록의 PadDeck 상태를 `soon` → `live`로 바꾼다.
+6. (2026-12-09: 사이트에 가격 구역 `#pricing`과 무료·Pro 질문을 넣고 배포했다. Pro 카드에는 아직 구매 버튼이 없고 "판매를 준비하고 있습니다"라고 적혀 있다. 실제 모드로 바꿀 때 그 문구를 구매 버튼으로 바꾼다. 무료 한도를 바꾸면 이 구역도 같이 고친다.) `site/index.html`과 `site/en/index.html`의 `BUY_URL`에 Payment Link 주소를 넣고, darimoa.com 제품 목록의 PadDeck 상태를 `soon` → `live`로 바꾼다.
 
 팔기 전에 따로 필요한 것: 실행 파일 코드 서명(없으면 Windows 경고가 뜬다), 실행 파일을 올릴 곳, 환불 정책·이용약관·개인정보 안내 페이지, 판매 명의와 세금 신고 방식(Finance, Legal & Administration 검토).
 
