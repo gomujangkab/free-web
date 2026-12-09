@@ -1,6 +1,6 @@
 using PadDeck.Core;
 
-namespace PadDeck.Windows;
+namespace PadDeck.WinApp;
 
 internal static class Program
 {
@@ -26,6 +26,17 @@ internal static class Program
             lines.Add("volume=" + (sys.GetVolume()?.ToString() ?? "none"));
             lines.Add("muted=" + (sys.GetMuted()?.ToString() ?? "none"));
             lines.Add("micMuted=" + (sys.GetMicMuted()?.ToString() ?? "none"));
+            var inputSize = System.Runtime.InteropServices.Marshal.SizeOf<WindowsActions.INPUT>();
+            lines.Add("inputSize=" + inputSize + (Environment.Is64BitProcess ? " (want 40)" : " (want 28)"));
+            ok &= inputSize == (Environment.Is64BitProcess ? 40 : 28);
+            sys.GetStats();
+            Thread.Sleep(600);
+            var stats = sys.GetStats();
+            lines.Add("stats=" + (stats == null ? "none" : $"cpu {stats.Cpu}% mem {stats.Memory}%"));
+            ok &= stats is { Memory: > 0 and <= 100 };
+            var playing = sys.GetNowPlaying();
+            lines.Add("nowPlaying=" + (playing == null ? "none" : "something"));
+            lines.Add("apps=" + sys.ListApps().Count);
 
             var dir = Path.Combine(Path.GetTempPath(), "paddeck-selftest-" + Guid.NewGuid().ToString("N"));
             var config = new ConfigStore(Path.Combine(dir, "config.json"));
@@ -37,7 +48,13 @@ internal static class Program
                 var state = http.GetAsync($"http://127.0.0.1:{server.Port}/api/state").GetAwaiter().GetResult();
                 lines.Add("page=" + (page.Contains("app.js") ? "ok" : "bad"));
                 lines.Add("unpaired-state=" + (int)state.StatusCode);
-                ok = page.Contains("app.js") && (int)state.StatusCode == 401;
+                ok &= page.Contains("app.js") && (int)state.StatusCode == 401;
+                var noKey = http.GetAsync($"http://127.0.0.1:{server.Port}/api/admin/config").GetAwaiter().GetResult();
+                var withKey = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{server.Port}/api/admin/config");
+                withKey.Headers.Add(PadServer.AdminHeader, server.AdminKey);
+                var keyed = http.Send(withKey);
+                lines.Add($"editor-without-key={(int)noKey.StatusCode} editor-with-key={(int)keyed.StatusCode}");
+                ok &= (int)noKey.StatusCode == 403 && (int)keyed.StatusCode == 200;
             }
             Task.Run(async () => await server.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
             lines.Add("addresses=" + NetInfo.LocalAddresses().Count);
@@ -82,7 +99,7 @@ internal static class Program
             return;
         }
 
-        using var tray = new TrayContext(config, devices, pairing, server.Port, dir);
+        using var tray = new TrayContext(config, devices, pairing, server, dir);
         Application.Run(tray);
         Task.Run(async () => await server.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
     }

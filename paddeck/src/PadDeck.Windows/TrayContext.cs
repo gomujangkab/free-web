@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 using Microsoft.Win32;
 using PadDeck.Core;
 
-namespace PadDeck.Windows;
+namespace PadDeck.WinApp;
 
 /// <summary>The notification-area icon and its menu. The app has no main window.</summary>
 internal sealed class TrayContext : ApplicationContext
@@ -14,7 +14,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ConfigStore _config;
     private readonly DeviceStore _devices;
     private readonly PairingManager _pairing;
-    private readonly int _port;
+    private readonly PadServer _server;
     private readonly string _dataDir;
     private readonly NotifyIcon _icon;
     private readonly Icon _image;
@@ -22,19 +22,20 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _autostartItem;
     private StatusForm? _status;
 
-    public TrayContext(ConfigStore config, DeviceStore devices, PairingManager pairing, int port, string dataDir)
+    public TrayContext(ConfigStore config, DeviceStore devices, PairingManager pairing, PadServer server, string dataDir)
     {
         _config = config;
         _devices = devices;
         _pairing = pairing;
-        _port = port;
+        _server = server;
         _dataDir = dataDir;
         _image = DrawIcon();
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("연결 정보 / 페어링 코드", null, (_, _) => ShowStatus());
+        menu.Items.Add("버튼 편집", null, (_, _) => Open(_server.EditorUrl, ""));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("버튼 설정 파일 열기", null, (_, _) => Open("notepad.exe", "\"" + _config.Path + "\""));
+        menu.Items.Add("설정 파일 직접 열기", null, (_, _) => Open("notepad.exe", "\"" + _config.Path + "\""));
         menu.Items.Add("설정 폴더 열기", null, (_, _) => Open(_dataDir, ""));
         _unpairItem = new ToolStripMenuItem("페어링된 기기 모두 해제", null, (_, _) => UnpairAll());
         menu.Items.Add(_unpairItem);
@@ -66,7 +67,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         if (_status == null || _status.IsDisposed)
         {
-            _status = new StatusForm(_config, _devices, _pairing, _port) { Icon = _image };
+            _status = new StatusForm(_config, _devices, _pairing, _server.Port, () => Open(_server.EditorUrl, "")) { Icon = _image };
             _status.Show();
         }
         if (_status.WindowState == FormWindowState.Minimized) _status.WindowState = FormWindowState.Normal;

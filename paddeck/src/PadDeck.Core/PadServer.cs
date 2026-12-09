@@ -1,5 +1,6 @@
 using System.Net;
-using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -16,13 +17,24 @@ public sealed class PadServer : IAsyncDisposable
 {
     public const string TokenHeader = "X-Pad-Token";
 
+    public const string AdminHeader = "X-Pad-Admin";
+
     private readonly WebApplication _app;
     public int Port { get; }
 
-    private PadServer(WebApplication app, int port)
+    /// <summary>
+    /// Secret for the button editor. It is only handed out on the PC itself (tray menu),
+    /// and the server only honours it for requests coming from the PC itself.
+    /// </summary>
+    public string AdminKey { get; }
+
+    public string EditorUrl => $"http://127.0.0.1:{Port}/edit#k={AdminKey}";
+
+    private PadServer(WebApplication app, int port, string adminKey)
     {
         _app = app;
         Port = port;
+        AdminKey = adminKey;
     }
 
     private sealed record PairRequest(string? Code);
@@ -37,17 +49,18 @@ public sealed class PadServer : IAsyncDisposable
         ConfigStore config, DeviceStore devices, PairingManager pairing, ISystemActions sys,
         int port, int attempts = 10, Action<string>? log = null)
     {
+        var adminKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         IOException? last = null;
         for (var i = 0; i < Math.Max(1, attempts); i++)
         {
             var tryPort = port == 0 ? 0 : port + i;
-            var app = Build(config, devices, pairing, sys, tryPort, log);
+            var app = Build(config, devices, pairing, sys, tryPort, adminKey, log);
             try
             {
                 await app.StartAsync();
                 var bound = app.Services.GetRequiredService<IServer>().Features
                     .Get<IServerAddressesFeature>()!.Addresses.First();
-                return new PadServer(app, new Uri(bound.Replace("0.0.0.0", "127.0.0.1")).Port);
+                return new PadServer(app, new Uri(bound.Replace("0.0.0.0", "127.0.0.1")).Port, adminKey);
             }
             catch (IOException ex)
             {
@@ -60,7 +73,7 @@ public sealed class PadServer : IAsyncDisposable
 
     private static WebApplication Build(
         ConfigStore config, DeviceStore devices, PairingManager pairing, ISystemActions sys,
-        int port, Action<string>? log)
+        int port, string adminKey, Action<string>? log)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -68,25 +81,89 @@ public sealed class PadServer : IAsyncDisposable
         {
             o.Listen(IPAddress.Any, port);
             o.AddServerHeader = false;
-            o.Limits.MaxRequestBodySize = 16 * 1024;
+            o.Limits.MaxRequestBodySize = 256 * 1024;
         });
         var app = builder.Build();
 
-        bool Authed(HttpContext ctx) => devices.IsValid(ctx.Request.Headers[TokenHeader].ToString());
-
-        object State() => new
+        // The editor can rewrite what every button does, so it is held to three things at once:
+        // the request comes from this PC, it was addressed to this PC by name (which stops a
+        // web page elsewhere from being pointed at us), and it carries the key from the tray menu.
+        bool Local(HttpContext ctx)
         {
-            volume = sys.GetVolume(),
-            muted = sys.GetMuted(),
-            micMuted = sys.GetMicMuted(),
-            layoutVersion = Touch(config),
-            // PC wall-clock time, so a tablet with a wrong clock still shows the right one.
-            nowLocalMs = DateTimeOffset.Now.ToUnixTimeMilliseconds() + (long)DateTimeOffset.Now.Offset.TotalMilliseconds,
-        };
+            var ip = ctx.Connection.RemoteIpAddress;
+            if (ip == null) return false;
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            return IPAddress.IsLoopback(ip) && ctx.Request.Host.Host is "127.0.0.1" or "localhost";
+        }
+
+        bool Admin(HttpContext ctx)
+        {
+            if (!Local(ctx)) return false;
+            var given = Encoding.UTF8.GetBytes(ctx.Request.Headers[AdminHeader].ToString());
+            return CryptographicOperations.FixedTimeEquals(given, Encoding.UTF8.GetBytes(adminKey));
+        }
+
+        bool Authed(HttpContext ctx) =>
+            devices.IsValid(ctx.Request.Headers[TokenHeader].ToString()) || Admin(ctx);
+
+        object State()
+        {
+            var cfg = config.Current;
+            var types = cfg.Pages.SelectMany(p => p.Tiles).Select(t => t.Type).ToHashSet();
+            return new
+            {
+                volume = sys.GetVolume(),
+                muted = sys.GetMuted(),
+                micMuted = sys.GetMicMuted(),
+                // Only asked for when a tile shows them.
+                nowPlaying = types.Contains("nowPlaying") ? sys.GetNowPlaying() : null,
+                stats = types.Contains("stats") ? sys.GetStats() : null,
+                layoutVersion = config.Version,
+                // PC wall-clock time, so a tablet with a wrong clock still shows the right one.
+                nowLocalMs = DateTimeOffset.Now.ToUnixTimeMilliseconds() + (long)DateTimeOffset.Now.Offset.TotalMilliseconds,
+            };
+        }
+
 
         app.MapGet("/", () => Asset("index.html", "text/html; charset=utf-8"));
         app.MapGet("/app.css", () => Asset("app.css", "text/css; charset=utf-8"));
         app.MapGet("/app.js", () => Asset("app.js", "application/javascript; charset=utf-8"));
+        app.MapGet("/themes.js", () => Asset("themes.js", "application/javascript; charset=utf-8"));
+
+        // ----- button editor: this PC only -----
+        app.MapGet("/edit", (HttpContext ctx) => Local(ctx) ? Asset("edit.html", "text/html; charset=utf-8") : Results.StatusCode(403));
+        app.MapGet("/edit.css", (HttpContext ctx) => Local(ctx) ? Asset("edit.css", "text/css; charset=utf-8") : Results.StatusCode(403));
+        app.MapGet("/edit.js", (HttpContext ctx) => Local(ctx) ? Asset("edit.js", "application/javascript; charset=utf-8") : Results.StatusCode(403));
+
+        app.MapGet("/api/admin/config", (HttpContext ctx) =>
+        {
+            if (!Admin(ctx)) return Results.StatusCode(403);
+            var cfg = config.Current;
+            return Results.Json(new { version = config.Version, error = config.LastError, config = cfg }, ConfigStore.Json);
+        });
+
+        app.MapPut("/api/admin/config", async (HttpContext ctx) =>
+        {
+            if (!Admin(ctx)) return Results.StatusCode(403);
+            var incoming = await Read<PadConfig>(ctx);
+            if (incoming == null) return Results.Json(new { error = "설정을 읽을 수 없습니다" }, statusCode: 400);
+            try
+            {
+                config.Save(incoming);
+            }
+            catch (JsonException ex)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: 400);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Results.Json(new { error = "설정 파일을 저장하지 못했습니다: " + ex.Message }, statusCode: 500);
+            }
+            return Results.Json(new { version = config.Version });
+        });
+
+        app.MapGet("/api/admin/apps", (HttpContext ctx) =>
+            Admin(ctx) ? Results.Json(sys.ListApps()) : Results.StatusCode(403));
 
         app.MapPost("/api/pair", async (HttpContext ctx) =>
         {
@@ -117,6 +194,7 @@ public sealed class PadServer : IAsyncDisposable
             {
                 version = config.Version,
                 theme = cfg.Theme,
+                rounded = cfg.Rounded,
                 columns = cfg.Columns,
                 pages = cfg.Pages.Select((p, pi) => new
                 {
@@ -129,6 +207,7 @@ public sealed class PadServer : IAsyncDisposable
                         icon = t.Icon,
                         color = t.Color,
                         span = t.Span,
+                        minutes = t.Minutes,
                         action = t.Type == "action" ? t.Action : null,
                     }),
                 }),
@@ -147,7 +226,7 @@ public sealed class PadServer : IAsyncDisposable
             // The tablet may still be showing an older layout; never press the wrong tile.
             if (req.Version != config.Version) return Results.Json(new { error = "stale" }, statusCode: 409);
             var tile = FindTile(cfg, req.Id);
-            if (tile == null || tile.Type != "action") return Results.NotFound();
+            if (tile == null || tile.Type is not ("action" or "nowPlaying")) return Results.NotFound();
             try
             {
                 ActionDispatcher.Execute(tile, sys);
@@ -170,12 +249,6 @@ public sealed class PadServer : IAsyncDisposable
         });
 
         return app;
-    }
-
-    private static int Touch(ConfigStore config)
-    {
-        _ = config.Current; // picks up edits to config.json
-        return config.Version;
     }
 
     private static TileConfig? FindTile(PadConfig cfg, string id)

@@ -1,0 +1,63 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: "Segoe UI", "Malgun Gothic", -apple-system, "Apple SD Gothic Neo", sans-serif; font-size: 14px; color: #1b2430; background: #eef1f5; display: flex; flex-direction: column; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid #c5ccd6; background: #fff; border-radius: 8px; padding: 6px 12px; }
+button:hover { background: #f3f6fa; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.danger { color: #b3261e; border-color: #e3b5b1; }
+button.primary { background: #2563c9; border-color: #2563c9; color: #fff; }
+select, input[type=text], input[type=number], textarea { border: 1px solid #c5ccd6; border-radius: 8px; padding: 6px 8px; background: #fff; }
+:focus-visible { outline: 2px solid #2563c9; outline-offset: 1px; }
+
+header { display: flex; align-items: center; gap: 18px; padding: 10px 18px; background: #fff; border-bottom: 1px solid #d9dee6; flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0 12px 0 0; }
+header label { display: flex; align-items: center; gap: 6px; color: #4a5565; }
+#status { margin-left: auto; font-weight: 600; color: #1f8a55; max-width: 46%; text-align: right; }
+#status.bad { color: #b3261e; }
+#status.busy { color: #6b7686; }
+
+main { flex: 1; display: flex; min-height: 0; }
+.left { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 14px 18px; gap: 10px; }
+.pages { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+#tabs button { border-radius: 999px; padding: 6px 16px; }
+#tabs button.on { background: #1b2430; border-color: #1b2430; color: #fff; }
+.page-tools { display: flex; gap: 6px; margin-left: auto; }
+
+.stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+#frame-wrap { background: #0b0d10; border-radius: 22px; padding: 12px; box-shadow: 0 8px 28px rgba(20,30,50,0.22); max-width: 100%; max-height: 100%; }
+#frame-wrap.shape-wide { aspect-ratio: 4 / 3; height: 100%; }
+#frame-wrap.shape-tall { aspect-ratio: 3 / 4; height: 100%; }
+#frame-wrap.shape-phone { aspect-ratio: 9 / 18; height: 100%; }
+#preview { width: 100%; height: 100%; border: 0; border-radius: 12px; display: block; background: #12161c; }
+
+.under { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; color: #4a5565; }
+.under label { display: flex; align-items: center; gap: 6px; }
+.hint { color: #6b7686; font-size: 13px; }
+
+#panel { width: 360px; flex: none; background: #fff; border-left: 1px solid #d9dee6; padding: 16px 18px; overflow-y: auto; }
+#panel h2 { font-size: 15px; margin: 0 0 12px; }
+#panel .none { color: #6b7686; line-height: 1.6; }
+.field { margin-bottom: 14px; }
+.field > span { display: block; font-weight: 600; margin-bottom: 5px; color: #364252; }
+.field input[type=text], .field select, .field textarea { width: 100%; }
+.field textarea { min-height: 70px; resize: vertical; }
+.field small { display: block; color: #6b7686; margin-top: 4px; line-height: 1.45; }
+.row { display: flex; gap: 6px; align-items: center; }
+.row > input[type=text] { flex: 1; min-width: 0; }
+
+.icons { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
+.icons button { padding: 5px 0; display: flex; align-items: center; justify-content: center; height: 32px; }
+.icons button svg { fill: #364252; }
+.icons button.on, .swatches button.on, .spans button.on { outline: 2px solid #2563c9; outline-offset: 1px; }
+.swatches { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.swatches button { width: 28px; height: 28px; padding: 0; border-radius: 50%; }
+.swatches button.plain { background: repeating-linear-gradient(45deg, #fff, #fff 4px, #e3e7ed 4px, #e3e7ed 8px); }
+.swatches input[type=color] { width: 34px; height: 30px; padding: 0; border: 1px solid #c5ccd6; border-radius: 8px; background: #fff; }
+.spans { display: flex; gap: 4px; }
+.spans button { min-width: 34px; padding: 6px 0; }
+.tools { display: flex; gap: 6px; flex-wrap: wrap; border-top: 1px solid #e3e7ed; padding-top: 14px; margin-top: 4px; }
+
+#blocked { position: fixed; inset: 0; background: #eef1f5; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+#blocked[hidden] { display: none; }

@@ -2,30 +2,27 @@
 (function () {
   'use strict';
 
+  var Kit = window.PadKit;
   var TOKEN_KEY = 'paddeck.token';
   var POLL_MS = 1000;
   var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-  var ICONS = {
-    play: 'M3 4l9 8-9 8zM14 4h3v16h-3zM19 4h3v16h-3z',
-    next: 'M4 4l10 8-10 8zM16 4h3v16h-3z',
-    prev: 'M20 4L10 12l10 8zM5 4h3v16H5z',
-    volUp: 'M3 9h4l6-5v16l-6-5H3zM16 8h2v8h-2zM20 5h2v14h-2z',
-    volDown: 'M3 9h4l6-5v16l-6-5H3zM16 8h2v8h-2z',
-    mute: 'M3 9h4l6-5v16l-6-5H3zM15.3 9.7l1.4-1.4L19 10.6l2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3z',
-    mic: 'M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3zM5 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.9V21h3v2H8v-2h3v-3.1A7 7 0 0 1 5 11z',
-    lock: 'M7 10V7a5 5 0 0 1 10 0v3h1.5A1.5 1.5 0 0 1 20 11.500V20.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10zm2 0h6V7a3 3 0 0 0-6 0z',
-    app: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-    folder: 'M3 5h7l2 2h9v12H3z',
-    link: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2c1.2 0 2.600 2.200 3 6H9c.4-3.800 1.800-6 3-6zM4.300 10a8 8 0 0 1 4-5.200C7.600 6.200 7.200 8 7 10zm0 4H7c.2 2 .6 3.800 1.300 5.200a8 8 0 0 1-4-5.200zM9 14h6c-.4 3.800-1.800 6-3 6s-2.600-2.200-3-6zm8 0h2.700a8 8 0 0 1-4 5.200c.7-1.400 1.100-3.200 1.300-5.200zm0-4c-.2-2-.6-3.800-1.300-5.200a8 8 0 0 1 4 5.200z',
-    gear: 'M10.500 2h3l.5 2.600 1.700.7 2.200-1.500 2.100 2.100-1.500 2.200.7 1.700 2.600.5v3l-2.600.5-.7 1.700 1.500 2.200-2.100 2.100-2.200-1.500-1.700.7-.5 2.600h-3l-.5-2.600-1.700-.7-2.200 1.500-2.100-2.100 1.500-2.200-.7-1.700L2 13.500v-3l2.600-.5.7-1.700-1.500-2.200 2.100-2.100 2.200 1.500 1.700-.7zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z'
-  };
-
   var root = document.getElementById('root');
   var banner = document.getElementById('banner');
 
+  // Preview mode: the editor on the PC shows this same page in a frame.
+  // Taps select a tile for editing instead of pressing it.
+  var preview = /[?&]preview=1/.test(window.location.search);
+  var adminKey = null;
+  if (preview) {
+    var hk = /[#&]k=([0-9A-Fa-f]+)/.exec(window.location.hash);
+    adminKey = hk ? hk[1] : null;
+  }
+
   var token = null;
-  try { token = window.localStorage.getItem(TOKEN_KEY); } catch (e) { /* private mode */ }
+  if (!preview) {
+    try { token = window.localStorage.getItem(TOKEN_KEY); } catch (e) { /* private mode */ }
+  }
 
   var layout = null;      // last /api/layout answer
   var state = null;       // last /api/state answer
@@ -34,6 +31,8 @@
   var fails = 0;
   var pollTimer = null;
   var live = null;        // elements of the current page that follow state
+  var selectedId = null;  // preview mode: tile being edited
+  var timers = {};        // timer widgets keep counting across page changes
 
   // ---------- helpers ----------
 
@@ -48,11 +47,14 @@
     if (on) e.classList.add(cls); else e.classList.remove(cls);
   }
 
+  function has(v) { return v !== null && v !== undefined; }
+
   function api(method, path, body, cb) {
     var x = new XMLHttpRequest();
     x.open(method, path, true);
     x.timeout = 5000;
     if (token) x.setRequestHeader('X-Pad-Token', token);
+    if (adminKey) x.setRequestHeader('X-Pad-Admin', adminKey);
     if (body) x.setRequestHeader('Content-Type', 'application/json');
     x.onreadystatechange = function () {
       if (x.readyState !== 4) return;
@@ -64,61 +66,60 @@
   }
 
   // Fires on finger-up without the old-Safari 300 ms click delay; also works with a mouse.
-  function onTap(e, fn) {
-    var sx = 0, sy = 0, moved = false, touched = false;
+  // holdFn (optional) fires instead when the finger stays down.
+  function onTap(e, fn, holdFn) {
+    var sx = 0, sy = 0, moved = false, touched = false, held = false, holdTimer = null;
+    function arm() {
+      held = false;
+      if (!holdFn) return;
+      holdTimer = setTimeout(function () { held = true; e.classList.remove('pressed'); holdFn(); }, 650);
+    }
+    function disarm() {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    }
     e.addEventListener('touchstart', function (ev) {
       var t = ev.touches[0];
       sx = t.clientX; sy = t.clientY; moved = false; touched = true;
       e.classList.add('pressed');
+      arm();
     }, false);
     e.addEventListener('touchmove', function (ev) {
       var t = ev.touches[0];
       if (Math.abs(t.clientX - sx) > 12 || Math.abs(t.clientY - sy) > 12) {
         moved = true;
+        disarm();
         e.classList.remove('pressed');
       }
     }, false);
     e.addEventListener('touchend', function (ev) {
+      disarm();
       e.classList.remove('pressed');
       setTimeout(function () { touched = false; }, 500);
-      if (!moved) { ev.preventDefault(); fn(); }
+      if (!moved) { ev.preventDefault(); if (!held) fn(); }
     }, false);
     e.addEventListener('touchcancel', function () {
+      disarm();
       e.classList.remove('pressed');
       touched = false;
     }, false);
+    e.addEventListener('mousedown', function () { if (!touched) arm(); }, false);
+    e.addEventListener('mouseleave', disarm, false);
     e.addEventListener('click', function () {
-      if (!touched) fn();
+      disarm();
+      if (!touched && !held) fn();
     }, false);
   }
 
-  function iconNode(name, size) {
-    if (name && ICONS[name]) {
-      var ns = 'http://www.w3.org/2000/svg';
-      var svg = document.createElementNS(ns, 'svg');
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.setAttribute('width', size);
-      svg.setAttribute('height', size);
-      var p = document.createElementNS(ns, 'path');
-      p.setAttribute('d', ICONS[name]);
-      svg.appendChild(p);
-      return svg;
-    }
-    if (name) { // any short text or emoji
-      var g = el('span', 'glyph', name);
-      g.style.fontSize = Math.round(size * 0.9) + 'px';
-      return g;
-    }
-    return null;
-  }
-
   function forget() {
+    if (preview) return;
     token = null;
     try { window.localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
     layout = null;
     showPairing();
   }
+
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
   // ---------- pairing screen ----------
 
@@ -192,14 +193,19 @@
 
   // ---------- pad screen ----------
 
+  function adopt(data) {
+    layout = data;
+    if (pageIndex >= layout.pages.length) pageIndex = layout.pages.length - 1;
+    if (pageIndex < 0) pageIndex = 0;
+    Kit.applyTheme(document, layout.theme, layout.rounded);
+    render();
+  }
+
   function start() {
     api('GET', '/api/layout', null, function (status, data) {
       if (status === 401) { forget(); return; }
       if (status !== 200 || !data) { setTimeout(start, 2000); toggle(banner, 'show', true); return; }
-      layout = data;
-      if (pageIndex >= layout.pages.length) pageIndex = 0;
-      document.body.className = layout.theme === 'light' ? 'theme-light' : 'theme-dark';
-      render();
+      adopt(data);
       poll();
     });
   }
@@ -207,20 +213,16 @@
   function reloadLayout() {
     api('GET', '/api/layout', null, function (status, data) {
       if (status === 401) { forget(); return; }
-      if (status !== 200 || !data) return;
-      layout = data;
-      if (pageIndex >= layout.pages.length) pageIndex = 0;
-      document.body.className = layout.theme === 'light' ? 'theme-light' : 'theme-dark';
-      render();
+      if (status === 200 && data) adopt(data);
     });
   }
 
   function poll() {
     if (pollTimer) clearTimeout(pollTimer);
-    if (!token) return;
+    if (!token && !preview) return;
     if (document.hidden) { pollTimer = setTimeout(poll, POLL_MS); return; }
     api('GET', '/api/state', null, function (status, data) {
-      if (!token) return;
+      if (!token && !preview) return;
       if (status === 401) { forget(); return; }
       if (status === 200 && data) {
         fails = 0;
@@ -245,35 +247,70 @@
     var i;
     for (i = 0; i < live.mics.length; i++) {
       var m = live.mics[i];
-      var known = state.micMuted !== null && state.micMuted !== undefined;
-      toggle(m.tile, 'mic-live', known && !state.micMuted);
+      var known = has(state.micMuted);
+      toggle(m.tile, 'alert', known && !state.micMuted);
       toggle(m.tile, 'is-off', !known);
       m.sub.textContent = !known ? '마이크 없음' : (state.micMuted ? '꺼짐' : '켜짐');
     }
     for (i = 0; i < live.mutes.length; i++) {
-      toggle(live.mutes[i].tile, 'c-red', !!state.muted);
+      toggle(live.mutes[i].tile, 'alert', !!state.muted);
       live.mutes[i].sub.textContent = state.muted ? '음소거 중' : '';
     }
     for (i = 0; i < live.sliders.length; i++) {
       var v = live.sliders[i];
       if (v.dragging) continue;
       toggle(v.tile, 'is-muted', !!state.muted);
-      v.set(state.volume === null || state.volume === undefined ? 0 : state.volume);
+      v.set(has(state.volume) ? state.volume : 0);
     }
-    paintClocks();
+    for (i = 0; i < live.nows.length; i++) {
+      var n = live.nows[i], np = state.nowPlaying;
+      n.title.textContent = np && np.title ? np.title : '재생 중인 곡 없음';
+      n.sub.textContent = np ? ((np.artist ? np.artist + ' · ' : '') + (np.playing ? '재생 중' : '일시정지')) : '';
+      toggle(n.tile, 'is-off', !np);
+    }
+    for (i = 0; i < live.stats.length; i++) {
+      var st = live.stats[i], ss = state.stats;
+      st.cpu.textContent = ss ? ss.cpu + '%' : '–';
+      st.mem.textContent = ss ? ss.memory + '%' : '–';
+      st.cpuBar.style.width = (ss ? ss.cpu : 0) + '%';
+      st.memBar.style.width = (ss ? ss.memory : 0) + '%';
+    }
+    tick();
   }
 
-  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-
-  function paintClocks() {
+  // Once a second: clocks and timers.
+  function tick() {
     if (!live) return;
-    var d = new Date(new Date().getTime() + clockOffset);
+    var now = new Date().getTime();
+    var d = new Date(now + clockOffset);
     var time = pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
     var date = (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + DAYS[d.getUTCDay()] + '요일';
-    for (var i = 0; i < live.clocks.length; i++) {
+    var i;
+    for (i = 0; i < live.clocks.length; i++) {
       live.clocks[i].time.textContent = time;
       live.clocks[i].date.textContent = date;
     }
+    for (i = 0; i < live.timers.length; i++) paintTimer(live.timers[i], now);
+  }
+
+  function timerOf(t) {
+    var full = (t.minutes || 25) * 60000;
+    var tm = timers[t.id];
+    if (!tm || tm.full !== full) tm = timers[t.id] = { full: full, left: full, endAt: null };
+    return tm;
+  }
+
+  function paintTimer(w, now) {
+    var tm = w.tm;
+    var left = tm.endAt ? Math.max(0, tm.endAt - now) : tm.left;
+    var done = tm.endAt !== null && left === 0;
+    var secs = Math.ceil(left / 1000);
+    w.big.textContent = pad2(Math.floor(secs / 60)) + ':' + pad2(secs % 60);
+    toggle(w.tile, 'running', tm.endAt !== null && !done);
+    toggle(w.tile, 'done', done);
+    w.sub.textContent = done ? '끝! 눌러서 초기화'
+      : tm.endAt ? '진행 중'
+      : tm.left < tm.full ? '멈춤 · 길게 눌러 초기화' : '눌러서 시작';
   }
 
   function pressTile(t, tile) {
@@ -308,6 +345,7 @@
       fill.style.width = n + '%';
       num.textContent = n;
     };
+    if (preview) return v;
 
     var lastSent = 0, pending = null;
     function send(force) {
@@ -359,16 +397,19 @@
     return v;
   }
 
+  function px(e, n) { e.style.fontSize = Math.round(n) + 'px'; }
+
   function render() {
     var page = layout.pages[pageIndex];
     var cols = layout.columns;
     var tabs = layout.pages.length > 1;
-    live = { mics: [], mutes: [], sliders: [], clocks: [] };
+    live = { mics: [], mutes: [], sliders: [], clocks: [], nows: [], stats: [], timers: [], tiles: {} };
 
     root.innerHTML = '';
     root.className = tabs ? 'has-tabs' : '';
     var grid = el('div', 'grid');
     root.appendChild(grid);
+    if (page.tiles.length === 0) grid.appendChild(el('div', 'empty', preview ? '버튼을 추가해 보세요' : '버튼이 없습니다'));
 
     // Work out the tile size: fill the screen without scrolling when the tiles allow it.
     var rows = 1, cur = 0, i;
@@ -385,22 +426,32 @@
 
     function addTile(t) {
       var span = Math.min(t.span || 1, cols);
+      var w = unit * span;
       var cell = el('div', 'cell');
-      cell.style.width = (unit * span) + 'px';
+      cell.style.width = w + 'px';
       cell.style.height = h + 'px';
-      var tile = el('div', 'tile' + (t.color ? ' c-' + t.color : ''));
+      var tile = el('div', 'tile');
+      Kit.paintTile(tile, t.color);
       cell.appendChild(tile);
       grid.appendChild(cell);
+      live.tiles[t.id] = tile;
+      var mid = el('div', 'mid');
+      var sub;
+
+      if (preview) {
+        tile.className += ' tap';
+        toggle(tile, 'sel', t.id === selectedId);
+        onTap(tile, function () { window.parent.postMessage({ pad: 'select', id: t.id }, window.location.origin); });
+      }
 
       if (t.type === 'clock') {
         tile.className += ' clock';
-        var cm = el('div', 'mid');
-        var time = el('span', 'time', '');
-        time.style.fontSize = Math.round(Math.min(h * 0.46, unit * span * 0.26)) + 'px';
+        var time = el('span', 'big', '');
+        px(time, Math.min(h * 0.46, w * 0.26));
         var date = el('span', 'date', '');
-        date.style.fontSize = Math.max(12, Math.round(h * 0.12)) + 'px';
-        cm.appendChild(time); cm.appendChild(date);
-        tile.appendChild(cm);
+        px(date, Math.max(12, h * 0.12));
+        mid.appendChild(time); mid.appendChild(date);
+        tile.appendChild(mid);
         live.clocks.push({ time: time, date: date });
         return;
       }
@@ -408,30 +459,94 @@
         live.sliders.push(buildSlider(t, tile, h));
         return;
       }
+      if (t.type === 'stats') {
+        tile.className += ' stats';
+        var made = {};
+        var addRow = function (key, caption) {
+          var row = el('span', 'row');
+          var cap = el('span', 'cap', caption);
+          px(cap, Math.max(12, h * 0.125));
+          var val = el('b', null, '–');
+          cap.appendChild(val);
+          var bar = el('span', 'bar');
+          bar.style.height = Math.max(6, Math.round(h * 0.07)) + 'px';
+          var fillBar = el('i');
+          bar.appendChild(fillBar);
+          row.appendChild(cap); row.appendChild(bar);
+          mid.appendChild(row);
+          made[key] = val; made[key + 'Bar'] = fillBar;
+        };
+        addRow('cpu', 'CPU');
+        addRow('mem', '메모리');
+        tile.appendChild(mid);
+        live.stats.push(made);
+        return;
+      }
+      if (t.type === 'nowPlaying') {
+        tile.className += ' now tap';
+        var nicon = Kit.iconNode(document, 'music', Math.round(h * 0.22));
+        mid.appendChild(nicon);
+        var title = el('span', 'title', '');
+        title.style.marginTop = '0.4em';
+        px(title, Math.max(13, h * 0.14));
+        sub = el('span', 'sub', '');
+        px(sub, Math.max(11, h * 0.105));
+        mid.appendChild(title); mid.appendChild(sub);
+        tile.appendChild(mid);
+        live.nows.push({ tile: tile, title: title, sub: sub });
+        if (!preview) onTap(tile, function () { pressTile(t, tile); });
+        return;
+      }
+      if (t.type === 'timer') {
+        tile.className += ' timer tap';
+        var big = el('span', 'big', '');
+        px(big, Math.min(h * 0.34, w * 0.3));
+        var tl = el('span', 'label', t.label || '타이머');
+        px(tl, Math.max(12, h * 0.12));
+        sub = el('span', 'sub', '');
+        px(sub, Math.max(10, h * 0.09));
+        mid.appendChild(big); mid.appendChild(tl); mid.appendChild(sub);
+        tile.appendChild(mid);
+        var widget = { tile: tile, big: big, sub: sub, tm: timerOf(t) };
+        live.timers.push(widget);
+        if (!preview) {
+          onTap(tile, function () {
+            var tm = widget.tm, now = new Date().getTime();
+            if (tm.endAt !== null && tm.endAt <= now) { tm.endAt = null; tm.left = tm.full; }   // finished: reset
+            else if (tm.endAt !== null) { tm.left = tm.endAt - now; tm.endAt = null; }         // running: pause
+            else { tm.endAt = now + tm.left; }                                                 // start / resume
+            paintTimer(widget, now);
+          }, function () {
+            widget.tm.endAt = null; widget.tm.left = widget.tm.full;
+            paintTimer(widget, new Date().getTime());
+          });
+        }
+        return;
+      }
 
+      // plain action button
       tile.className += ' tap';
-      var mid = el('div', 'mid');
-      var icon = iconNode(t.icon, Math.round(h * 0.34));
+      var icon = Kit.iconNode(document, t.icon, Math.round(h * 0.34));
       if (icon) mid.appendChild(icon);
       if (t.label) {
         var label = el('span', 'label', t.label);
-        label.style.fontSize = Math.max(12, Math.round(h * 0.125)) + 'px';
-        if (!icon) { label.style.marginTop = '0'; label.style.fontSize = Math.max(14, Math.round(h * 0.16)) + 'px'; }
+        px(label, Math.max(12, h * 0.125));
+        if (!icon) { label.style.marginTop = '0'; px(label, Math.max(14, h * 0.16)); }
         mid.appendChild(label);
       }
-      var sub = el('span', 'sub', '');
-      sub.style.fontSize = Math.max(11, Math.round(h * 0.1)) + 'px';
+      sub = el('span', 'sub', '');
+      px(sub, Math.max(11, h * 0.1));
       mid.appendChild(sub);
       tile.appendChild(mid);
 
       if (t.action === 'mic.toggle') live.mics.push({ tile: tile, sub: sub });
       if (t.action === 'volume.mute') live.mutes.push({ tile: tile, sub: sub });
-      onTap(tile, function () { pressTile(t, tile); });
+      if (!preview) onTap(tile, function () { pressTile(t, tile); });
     }
     for (i = 0; i < page.tiles.length; i++) addTile(page.tiles[i]);
 
-    // Swipe sideways to change page.
     if (tabs) {
+      // Swipe sideways to change page.
       var sx = 0, sy = 0;
       grid.addEventListener('touchstart', function (ev) {
         sx = ev.touches[0].clientX; sy = ev.touches[0].clientY;
@@ -453,13 +568,14 @@
     }
 
     paintState();
-    paintClocks();
+    tick();
   }
 
   function goPage(idx) {
     if (!layout || idx < 0 || idx >= layout.pages.length || idx === pageIndex) return;
     pageIndex = idx;
     render();
+    if (preview) window.parent.postMessage({ pad: 'page', index: idx }, window.location.origin);
   }
 
   // ---------- boot ----------
@@ -471,7 +587,7 @@
   }
   window.addEventListener('resize', onResize, false);
   window.addEventListener('orientationchange', onResize, false);
-  setInterval(paintClocks, 1000);
+  setInterval(tick, 250);
 
   // Stop the rubber-band page bounce; a page with too many tiles still scrolls.
   document.addEventListener('touchmove', function (ev) {
@@ -483,5 +599,25 @@
     ev.preventDefault();
   }, false);
 
-  if (token) start(); else showPairing();
+  if (preview) {
+    // Instructions from the editor (same origin only).
+    window.addEventListener('message', function (ev) {
+      if (ev.origin !== window.location.origin || !ev.data) return;
+      var m = ev.data;
+      if (m.pad === 'reload') {
+        if (has(m.page)) pageIndex = m.page;
+        if (m.hasOwnProperty('selected')) selectedId = m.selected;
+        reloadLayout();
+      } else if (m.pad === 'show') {
+        selectedId = m.selected;
+        if (layout && has(m.page) && m.page !== pageIndex && m.page < layout.pages.length) { pageIndex = m.page; render(); }
+        else if (live) { for (var id in live.tiles) if (live.tiles.hasOwnProperty(id)) toggle(live.tiles[id], 'sel', id === selectedId); }
+      }
+    }, false);
+    Kit.applyTheme(document, 'slate', true);
+    start();
+  } else {
+    Kit.applyTheme(document, 'slate', true);
+    if (token) start(); else showPairing();
+  }
 })();

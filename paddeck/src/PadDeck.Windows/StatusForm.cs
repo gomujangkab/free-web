@@ -1,6 +1,6 @@
 using PadDeck.Core;
 
-namespace PadDeck.Windows;
+namespace PadDeck.WinApp;
 
 /// <summary>Shows the address to open on the tablet and the current pairing code.</summary>
 internal sealed class StatusForm : Form
@@ -15,7 +15,7 @@ internal sealed class StatusForm : Form
     private readonly Label _note = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
 
-    public StatusForm(ConfigStore config, DeviceStore devices, PairingManager pairing, int port)
+    public StatusForm(ConfigStore config, DeviceStore devices, PairingManager pairing, int port, Action openEditor)
     {
         _config = config;
         _devices = devices;
@@ -27,7 +27,7 @@ internal sealed class StatusForm : Form
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(460, 400);
+        ClientSize = new Size(460, 460);
         Font = new Font("Malgun Gothic", 10f);
         BackColor = Color.White;
 
@@ -50,6 +50,16 @@ internal sealed class StatusForm : Form
         _expiry.ForeColor = Color.DimGray;
         _expiry.Margin = new Padding(0, 0, 0, 16);
         layout.Controls.Add(_expiry);
+
+        var edit = new Button
+        {
+            Text = "버튼 편집 열기",
+            AutoSize = true,
+            Padding = new Padding(10, 4, 10, 4),
+            Margin = new Padding(0, 0, 0, 16),
+        };
+        edit.Click += (_, _) => openEditor();
+        layout.Controls.Add(edit);
 
         _note.AutoSize = true;
         _note.MaximumSize = new Size(410, 0);

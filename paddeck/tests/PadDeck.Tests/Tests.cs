@@ -31,6 +31,41 @@ sealed class RecordingActions : ISystemActions
         Log.Add("launch:" + target);
     }
     public void LockScreen() => Log.Add("lock");
+    public void SendKeys(IReadOnlyList<ushort> keys) => Log.Add("keys:" + string.Join(",", keys.Select(k => k.ToString("X2"))));
+    public void TypeText(string text) => Log.Add("text:" + text);
+    public void DisplayOff() => Log.Add("display-off");
+    public void Sleep() => Log.Add("sleep");
+    public void ToggleDarkMode() => Log.Add("dark-mode");
+    public int NowPlayingCalls;
+    public NowPlaying? GetNowPlaying() { NowPlayingCalls++; return new("Song", "Artist", true); }
+    public SystemStats? GetStats() => new(12, 34);
+    public IReadOnlyList<AppEntry> ListApps() => new[] { new AppEntry("Calc", "calc.exe") };
+}
+
+public class KeyComboTests
+{
+    [Theory]
+    [InlineData("ctrl+c", new ushort[] { 0x11, 0x43 })]
+    [InlineData("C+Ctrl", new ushort[] { 0x11, 0x43 })]
+    [InlineData("win+shift+s", new ushort[] { 0x5B, 0x10, 0x53 })]
+    [InlineData("alt+f4", new ushort[] { 0x12, 0x73 })]
+    [InlineData("ctrl + shift + esc", new ushort[] { 0x11, 0x10, 0x1B })]
+    [InlineData("f12", new ushort[] { 0x7B })]
+    [InlineData("win", new ushort[] { 0x5B })]
+    [InlineData("ctrl+plus", new ushort[] { 0x11, 0xBB })]
+    [InlineData("5", new ushort[] { 0x35 })]
+    public void Parses(string text, ushort[] expected) => Assert.Equal(expected, KeyCombo.Parse(text));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("ctrl")]
+    [InlineData("ctrl+shift")]
+    [InlineData("ctrl+banana")]
+    [InlineData("ctrl+c+c")]
+    [InlineData("f25")]
+    [InlineData("ctrl++")]
+    public void Rejects(string? text) => Assert.Throws<FormatException>(() => KeyCombo.Parse(text));
 }
 
 public class PairingTests
@@ -92,6 +127,10 @@ public class ConfigTests
     [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"launch"}]}]}""")]
     [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"open","target":"file:///c:/x"}]}]}""")]
     [InlineData("""{"port":80,"pages":[{"name":"a","tiles":[]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"hotkey","keys":"ctrl+banana"}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"text"}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"type":"clock","color":"javascript:x"}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"type":"spaceship"}]}]}""")]
     public void Bad_config_is_rejected(string json) =>
         Assert.Throws<JsonException>(() => ConfigStore.Parse(json));
 
@@ -225,7 +264,102 @@ public class ServerTests : IAsyncLifetime
         state = await Press(TileId(layout, "volume.mute"));
         Assert.True(state.GetProperty("muted").GetBoolean());
 
-        Assert.Equal(new[] { "media:PlayPause", "launch:notepad.exe", "mic:True", "muted:True" }, _sys.Log);
+        await Press(TileId(layout, "hotkey", "복사"));
+        await Press(TileId(layout, "system.displayOff"));
+
+        Assert.Equal(new[] { "media:PlayPause", "launch:notepad.exe", "mic:True", "muted:True", "keys:11,43", "display-off" }, _sys.Log);
+    }
+
+    // ----- button editor -----
+
+    private HttpRequestMessage AdminRequest(HttpMethod method, string path, object? body = null, string? key = null, string? host = null)
+    {
+        var req = new HttpRequestMessage(method, path);
+        req.Headers.Add(PadServer.AdminHeader, key ?? _server.AdminKey);
+        if (host != null) req.Headers.Host = host;
+        if (body != null) req.Content = JsonContent.Create(body);
+        return req;
+    }
+
+    [Fact]
+    public async Task Editor_api_needs_the_admin_key_and_a_local_host_name()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.GetAsync("/api/admin/config")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.SendAsync(AdminRequest(HttpMethod.Get, "/api/admin/config", key: "wrong"))).StatusCode);
+        // Right key, but the request was addressed to some other name (a web page elsewhere pointed at us).
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.SendAsync(AdminRequest(HttpMethod.Get, "/api/admin/config", host: "evil.example"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.SendAsync(AdminRequest(HttpMethod.Put, "/api/admin/config", ConfigStore.Defaults(), key: "wrong"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.SendAsync(AdminRequest(HttpMethod.Get, "/api/admin/apps", key: ""))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/edit") { Headers = { Host = "evil.example" } })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _http.SendAsync(AdminRequest(HttpMethod.Get, "/api/admin/config"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("/edit")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_paired_tablet_cannot_use_the_editor_api()
+    {
+        await Pair();
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.GetAsync("/api/admin/config")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.PutAsJsonAsync("/api/admin/config", ConfigStore.Defaults())).StatusCode);
+    }
+
+    [Fact]
+    public async Task Editor_is_refused_from_another_machine_address()
+    {
+        // Reaching the server through the LAN address is what a tablet (or anyone else on the Wi-Fi) does.
+        var lan = NetInfo.LocalAddresses().FirstOrDefault();
+        if (lan == null) return; // no network on this machine
+        using var http = new HttpClient { BaseAddress = new Uri($"http://{lan}:{_server.Port}") };
+        var req = new HttpRequestMessage(HttpMethod.Get, "/api/admin/config");
+        req.Headers.Add(PadServer.AdminHeader, _server.AdminKey);
+        req.Headers.Host = "127.0.0.1";
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(req)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/edit")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Editor_saves_valid_config_and_rejects_invalid()
+    {
+        var cfg = ConfigStore.Defaults();
+        cfg.Theme = "forest";
+        cfg.Port = 9999; // not the editor's to change
+        cfg.Pages[0].Tiles.Add(new TileConfig { Label = "저장", Action = "hotkey", Keys = "ctrl+s" });
+        var res = await _http.SendAsync(AdminRequest(HttpMethod.Put, "/api/admin/config", cfg));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var saved = ConfigStore.Parse(File.ReadAllText(Path.Combine(_dir, "config.json")));
+        Assert.Equal("forest", saved.Theme);
+        Assert.Equal(7420, saved.Port);
+        Assert.Equal("ctrl+s", saved.Pages[0].Tiles[^1].Keys);
+
+        await Pair();
+        var (version, layout) = await Layout();
+        Assert.Equal(2, version);
+        Assert.Equal("forest", layout.GetProperty("theme").GetString());
+
+        cfg.Pages[0].Tiles.Add(new TileConfig { Label = "bad", Action = "hotkey", Keys = "nope" });
+        res = await _http.SendAsync(AdminRequest(HttpMethod.Put, "/api/admin/config", cfg));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("nope", await res.Content.ReadAsStringAsync());
+        Assert.Equal(2, (await Layout()).Version);
+    }
+
+    [Fact]
+    public async Task State_carries_widget_data_only_when_a_tile_shows_it()
+    {
+        await Pair();
+        var state = await _http.GetFromJsonAsync<JsonElement>("/api/state");
+        Assert.Equal("Song", state.GetProperty("nowPlaying").GetProperty("title").GetString());
+        Assert.Equal(34, state.GetProperty("stats").GetProperty("memory").GetInt32());
+
+        var bare = new PadConfig { Pages = { new PageConfig { Name = "a", Tiles = { new TileConfig { Type = "clock" } } } } };
+        (await _http.SendAsync(AdminRequest(HttpMethod.Put, "/api/admin/config", bare))).EnsureSuccessStatusCode();
+        var calls = _sys.NowPlayingCalls;
+        state = await _http.GetFromJsonAsync<JsonElement>("/api/state");
+        Assert.Equal(JsonValueKind.Null, state.GetProperty("nowPlaying").ValueKind);
+        Assert.Equal(calls, _sys.NowPlayingCalls);
     }
 
     [Fact]
@@ -238,6 +372,7 @@ public class ServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await _http.PostAsJsonAsync("/api/press", new { id = play, version = version + 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsJsonAsync("/api/press", new { id = "p9t9", version })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsJsonAsync("/api/press", new { id = "p0t0", version })).StatusCode); // clock widget
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsJsonAsync("/api/press", new { id = "p1t1", version })).StatusCode); // stats widget
         Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsJsonAsync("/api/press", new { id = "../x", version })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _http.PostAsync("/api/press", new StringContent("nope"))).StatusCode);
         Assert.Empty(_sys.Log);

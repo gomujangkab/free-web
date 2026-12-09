@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PadDeck 버튼 편집</title>
+<link rel="stylesheet" href="edit.css">
+</head>
+<body>
+<header>
+  <h1>PadDeck 버튼 편집</h1>
+  <label>테마 <select id="theme"></select></label>
+  <label>한 줄 칸 수 <select id="columns"></select></label>
+  <label class="check"><input type="checkbox" id="rounded"> 둥근 모서리</label>
+  <span id="status" role="status"></span>
+</header>
+<main>
+  <section class="left">
+    <div class="pages">
+      <div id="tabs"></div>
+      <div class="page-tools">
+        <button id="page-add" type="button">+ 페이지</button>
+        <button id="page-rename" type="button">이름 변경</button>
+        <button id="page-left" type="button" title="페이지를 앞으로">◀</button>
+        <button id="page-right" type="button" title="페이지를 뒤로">▶</button>
+        <button id="page-del" type="button" class="danger">페이지 삭제</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div id="frame-wrap" class="shape-wide"><iframe id="preview" title="태블릿 미리보기"></iframe></div>
+    </div>
+    <div class="under">
+      <label>미리보기 모양
+        <select id="shape">
+          <option value="wide">태블릿 가로</option>
+          <option value="tall">태블릿 세로</option>
+          <option value="phone">휴대폰</option>
+        </select>
+      </label>
+      <label>버튼 추가 <select id="preset"></select></label>
+      <span class="hint">미리보기에서 버튼을 누르면 오른쪽에서 고칠 수 있습니다. 바꾸면 바로 저장되고 태블릿에 반영됩니다.</span>
+    </div>
+  </section>
+  <aside id="panel"></aside>
+</main>
+<div id="blocked" hidden>
+  <p>이 화면은 PC의 작업 표시줄 PadDeck 아이콘 → <b>버튼 편집</b> 으로 열어 주세요.</p>
+</div>
+<script src="themes.js"></script>
+<script src="edit.js"></script>
+</body>
+</html>

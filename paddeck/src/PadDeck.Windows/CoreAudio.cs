@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace PadDeck.Windows;
+namespace PadDeck.WinApp;
 
 /// <summary>Minimal Windows Core Audio interop: master volume and mute of the default devices.</summary>
 internal static class CoreAudio
