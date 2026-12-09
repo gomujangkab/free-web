@@ -40,6 +40,7 @@ public sealed class PadServer : IAsyncDisposable
     private sealed record PairRequest(string? Code);
     private sealed record PressRequest(string? Id, int Version);
     private sealed record VolumeRequest(int Value);
+    private sealed record LicenseRequest(string? Key);
 
     /// <summary>
     /// Starts listening on <paramref name="port"/> (0 = any free port). If the port
@@ -47,15 +48,17 @@ public sealed class PadServer : IAsyncDisposable
     /// </summary>
     public static async Task<PadServer> StartAsync(
         ConfigStore config, DeviceStore devices, PairingManager pairing, ISystemActions sys,
-        int port, int attempts = 10, Action<string>? log = null, HttpMessageHandler? weatherHandler = null)
+        int port, int attempts = 10, Action<string>? log = null, HttpMessageHandler? weatherHandler = null, LicenseStore? license = null)
     {
+        // With a licence store the free plan's limits apply until a Pro key is entered; without one there are none.
+        if (license != null) config.IsPro = () => license.IsPro;
         var weather = new WeatherService(weatherHandler);
         var adminKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         IOException? last = null;
         for (var i = 0; i < Math.Max(1, attempts); i++)
         {
             var tryPort = port == 0 ? 0 : port + i;
-            var app = Build(config, devices, pairing, sys, tryPort, adminKey, log, weather);
+            var app = Build(config, devices, pairing, sys, tryPort, adminKey, log, weather, license);
             try
             {
                 await app.StartAsync();
@@ -74,7 +77,7 @@ public sealed class PadServer : IAsyncDisposable
 
     private static WebApplication Build(
         ConfigStore config, DeviceStore devices, PairingManager pairing, ISystemActions sys,
-        int port, string adminKey, Action<string>? log, WeatherService weather)
+        int port, string adminKey, Action<string>? log, WeatherService weather, LicenseStore? license)
     {
         var net = new NetMeter();
         var photos = new PhotoStore();
@@ -159,6 +162,9 @@ public sealed class PadServer : IAsyncDisposable
             return Results.Text($"window.PadLang = \"{Lang.Current}\";", "application/javascript; charset=utf-8");
         });
         app.MapGet("/i18n.js", () => Asset("i18n.js", "application/javascript; charset=utf-8"));
+        // A silent, black half-minute of video. A tablet that is playing video keeps its screen on, and on a
+        // plain http address that is the only way a page can ask for that. Not a secret, like the fonts.
+        app.MapGet("/awake.mp4", () => Asset("awake.mp4", "video/mp4", cache: true));
         // Theme fonts. A browser cannot send the pairing token with a font request, and the files are public anyway.
         app.MapGet("/fonts/{name}", (string name) =>
             name.Length <= 24 && name.StartsWith("pd-") && name.EndsWith(".woff") && name.All(c => char.IsAsciiLetterLower(c) || c is '-' or '.')
@@ -186,6 +192,11 @@ public sealed class PadServer : IAsyncDisposable
             {
                 config.Save(incoming);
             }
+            catch (ProRequiredException ex)
+            {
+                // The editor puts back what is saved, so its screen does not keep a change that was refused.
+                return Results.Json(new { error = ex.Message, pro = true }, statusCode: 402);
+            }
             catch (JsonException ex)
             {
                 return Results.Json(new { error = ex.Message }, statusCode: 400);
@@ -195,6 +206,49 @@ public sealed class PadServer : IAsyncDisposable
                 return Results.Json(new { error = Lang.L("설정 파일을 저장하지 못했습니다: ", "The settings file could not be saved: ") + ex.Message }, statusCode: 500);
             }
             return Results.Json(new { version = config.Version });
+        });
+
+        // ----- PadDeck Pro: the key is checked on this PC and goes nowhere else -----
+        object Plan() => new
+        {
+            pro = license == null || license.IsPro,
+            id = license?.Info is { IsPro: true } info ? info.Id : null,
+            freePages = ConfigStore.FreePages,
+            freeThemes = ConfigStore.FreeThemes,
+        };
+
+        app.MapGet("/api/admin/license", (HttpContext ctx) => Admin(ctx) ? Results.Json(Plan()) : Results.StatusCode(403));
+
+        app.MapPut("/api/admin/license", async (HttpContext ctx) =>
+        {
+            if (!Admin(ctx)) return Results.StatusCode(403);
+            if (license == null) return Results.Json(Plan());
+            var req = await Read<LicenseRequest>(ctx);
+            try
+            {
+                if (req == null || !license.Activate(req.Key))
+                    return Results.Json(new { error = Lang.L("PadDeck Pro 키가 아닙니다. 받은 키를 처음부터 끝까지 그대로 붙여 넣었는지 확인하세요.",
+                        "That is not a PadDeck Pro key. Check that the whole key was pasted, from start to end.") }, statusCode: 400);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Results.Json(new { error = Lang.L("키를 저장하지 못했습니다: ", "The key could not be saved: ") + ex.Message }, statusCode: 500);
+            }
+            return Results.Json(Plan());
+        });
+
+        app.MapDelete("/api/admin/license", (HttpContext ctx) =>
+        {
+            if (!Admin(ctx)) return Results.StatusCode(403);
+            try
+            {
+                license?.Remove();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: 500);
+            }
+            return Results.Json(Plan());
         });
 
         app.MapGet("/api/admin/apps", (HttpContext ctx) =>
@@ -271,6 +325,8 @@ public sealed class PadServer : IAsyncDisposable
             {
                 case PairResult.Ok:
                     var agent = ctx.Request.Headers.UserAgent.ToString();
+                    // The free plan runs one tablet at a time: pairing another one takes the place of the one before.
+                    if (license is { IsPro: false } && devices.Count >= 1) devices.Clear();
                     var token = devices.Add(agent.Length > 80 ? agent[..80] : agent);
                     log?.Invoke("새 기기가 페어링되었습니다.");
                     return Results.Json(new { token });
@@ -295,6 +351,7 @@ public sealed class PadServer : IAsyncDisposable
                 rounded = cfg.Rounded,
                 lang = Lang.Current,
                 fullscreen = cfg.Fullscreen,
+                keepScreenOn = cfg.KeepScreenOn,
                 columns = cfg.Columns,
                 pages = cfg.Pages.Select((p, pi) => new
                 {

@@ -217,6 +217,54 @@
   document.addEventListener('touchend', wantFullscreen, false);
   document.addEventListener('click', wantFullscreen, false);
 
+  // Keeping the tablet's screen on. The proper call (Wake Lock) only exists on https pages, and the pad is
+  // opened over plain http, so the fallback is what usually runs: a tiny silent video played in a loop,
+  // which browsers treat like watching a film. Both may only start from inside a touch.
+  var awake = { lock: null, asking: false, video: null };
+  function wantAwake() {
+    if (preview || !layout) return;
+    if (layout.keepScreenOn === false) { letSleep(); return; }
+    if (document.hidden) return;
+    var nav = window.navigator;
+    if (nav.wakeLock && nav.wakeLock.request) {
+      if (awake.lock || awake.asking) return;
+      awake.asking = true;
+      nav.wakeLock.request('screen').then(function (lock) {
+        awake.asking = false;
+        awake.lock = lock;
+        lock.addEventListener('release', function () { if (awake.lock === lock) awake.lock = null; });
+      }, function () { awake.asking = false; playAwake(); });
+      return;
+    }
+    playAwake();
+  }
+  function playAwake() {
+    var v = awake.video;
+    if (!v) {
+      v = awake.video = document.createElement('video');
+      v.setAttribute('playsinline', '');
+      v.setAttribute('webkit-playsinline', '');
+      v.setAttribute('aria-hidden', 'true');
+      v.loop = true;
+      v.src = 'awake.mp4';
+      v.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+      document.body.appendChild(v);
+    }
+    if (!v.paused) return;
+    try {
+      var p = v.play();
+      if (p && p['catch']) p['catch'](function () {});
+    } catch (err) {}
+  }
+  function letSleep() {
+    if (awake.lock) { try { awake.lock.release(); } catch (err) {} awake.lock = null; }
+    if (awake.video && !awake.video.paused) awake.video.pause();
+  }
+  document.addEventListener('touchend', wantAwake, false);
+  document.addEventListener('click', wantAwake, false);
+  // The browser lets go of both when the page is put in the background; take them back on return.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) wantAwake(); }, false);
+
   function adopt(data) {
     // The PC switched language: start over so every text is rebuilt.
     if (data.lang && data.lang !== window.PadLang && !adopt.reloaded) { adopt.reloaded = true; window.location.reload(); return; }

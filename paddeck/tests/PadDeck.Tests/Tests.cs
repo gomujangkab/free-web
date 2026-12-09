@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using PadDeck.Core;
 using Xunit;
@@ -724,6 +726,13 @@ public class ServerTests : IAsyncLifetime
         Assert.False(ConfigStore.Parse("{\"fullscreen\":false,\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Fullscreen);
     }
 
+    [Fact]
+    public void Keeping_the_tablet_screen_on_is_the_default_and_can_be_turned_off()
+    {
+        Assert.True(ConfigStore.Parse("{\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").KeepScreenOn);
+        Assert.False(ConfigStore.Parse("{\"keepScreenOn\":false,\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").KeepScreenOn);
+    }
+
     [Theory]
     [InlineData("DESKTOP-AB12CD", "desktop-ab12cd.local")]
     [InlineData("거실PC", null)]
@@ -749,5 +758,182 @@ public class ServerTests : IAsyncLifetime
             Assert.Equal("columns must be between 2 and 8", ex.Message);
         }
         finally { Lang.Forced = "ko"; }
+    }
+}
+
+public class PlanTests
+{
+    // Made with "node tools/license.mjs issue ci-interop --plan test" and the real signing key: it shows that
+    // keys from the issuing tool are read by this code, and it unlocks nothing.
+    private const string ToolKey =
+        "PADDECK-eyJwbGFuIjoidGVzdCIsImlkIjoiY2ktaW50ZXJvcCIsImlhdCI6MTc5NjgzNDAxNH0.cVAwoW9D80REhbAxDTMtfJBfCXmuuGn_vBWrYb5YUl9KHiIfe56YDhnAgB38vuv6ttFVwQ0yrgR7BQ9rr79dDA";
+
+    private static string TempDir() => Directory.CreateTempSubdirectory("paddeck-test").FullName;
+
+    /// <summary>A Pro key signed with a key pair made here, and the public half to check it with.</summary>
+    private static (string Key, string PublicKey) MakeKey()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var payload = Encoding.UTF8.GetBytes("{\"plan\":\"pro\",\"id\":\"order-1\",\"iat\":1796800000}");
+        var signature = ecdsa.SignData(payload, HashAlgorithmName.SHA256);
+        static string Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return (LicenseKey.Prefix + Url(payload) + "." + Url(signature), Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo()));
+    }
+
+    private static PadConfig Copy(PadConfig config) => ConfigStore.Parse(JsonSerializer.Serialize(config, ConfigStore.Json));
+
+    [Fact]
+    public void A_key_from_the_issuing_tool_is_read_with_the_built_in_public_key()
+    {
+        var info = LicenseKey.Verify(ToolKey);
+        Assert.NotNull(info);
+        Assert.Equal("test", info!.Plan);
+        Assert.Equal("ci-interop", info.Id);
+        Assert.False(info.IsPro);
+
+        var store = new LicenseStore(Path.Combine(TempDir(), "license.txt"));
+        Assert.False(store.Activate(ToolKey)); // signed by us, but not a Pro key
+        Assert.False(store.IsPro);
+    }
+
+    [Fact]
+    public void Only_a_rightly_signed_pro_key_turns_pro_on()
+    {
+        var (key, publicKey) = MakeKey();
+        Assert.True(LicenseKey.Verify(key, publicKey)!.IsPro);
+        Assert.True(LicenseKey.Verify("  " + key[..30] + "\r\n" + key[30..] + " ", publicKey)!.IsPro); // pasted with a line break
+        Assert.Null(LicenseKey.Verify(key));                                          // signed by someone else
+        Assert.Null(LicenseKey.Verify(key.Replace("PADDECK-e", "PADDECK-f"), publicKey)); // contents changed
+        Assert.Null(LicenseKey.Verify(null, publicKey));
+        Assert.Null(LicenseKey.Verify("hello", publicKey));
+        Assert.Null(LicenseKey.Verify("PADDECK-abc", publicKey));
+        Assert.Null(LicenseKey.Verify("PADDECK-x.y", publicKey));
+
+        var path = Path.Combine(TempDir(), "license.txt");
+        var store = new LicenseStore(path, publicKey);
+        Assert.False(store.IsPro);
+        Assert.False(store.Activate("PADDECK-x.y"));
+        Assert.True(store.Activate(key));
+        Assert.Equal("order-1", store.Info!.Id);
+        Assert.True(new LicenseStore(path, publicKey).IsPro); // kept across restarts
+        store.Remove();
+        Assert.False(store.IsPro);
+        Assert.False(new LicenseStore(path, publicKey).IsPro);
+    }
+
+    [Fact]
+    public void Free_plan_keeps_what_is_there_and_refuses_more()
+    {
+        var current = ConfigStore.Defaults("ko");
+        Assert.Null(ConfigStore.FreeLimit(current, Copy(current)));
+
+        var next = Copy(current);
+        next.Pages.Add(new PageConfig { Name = "c" });
+        Assert.Contains("Pro", ConfigStore.FreeLimit(current, next));
+
+        next = Copy(current);
+        next.Theme = "glass";
+        Assert.NotNull(ConfigStore.FreeLimit(current, next));
+        next.Theme = "light";
+        Assert.Null(ConfigStore.FreeLimit(current, next));
+
+        next = Copy(current);
+        next.Pages[0].Tiles.Add(new TileConfig { Type = "network" });
+        Assert.NotNull(ConfigStore.FreeLimit(current, next));
+
+        next = Copy(current);
+        next.Pages[0].Tiles.Add(new TileConfig { Label = "m", Action = "macro" });
+        Assert.NotNull(ConfigStore.FreeLimit(current, next));
+
+        next = Copy(current);
+        next.Pages[0].Tiles[2].Color = "#123456";
+        Assert.NotNull(ConfigStore.FreeLimit(current, next));
+        next.Pages[0].Tiles[2].Color = "green";
+        Assert.Null(ConfigStore.FreeLimit(current, next));
+
+        // A layout that is already past the free plan stays usable; only going further is refused.
+        var beyond = Copy(current);
+        beyond.Theme = "glass";
+        beyond.Pages.Add(new PageConfig { Name = "c", Tiles = { new TileConfig { Type = "network" } } });
+        next = Copy(beyond);
+        next.Pages[2].Tiles.Add(new TileConfig { Label = "x", Action = "media.next" });
+        next.Pages[0].Name = "first";
+        Assert.Null(ConfigStore.FreeLimit(beyond, next));
+        next.Pages.Add(new PageConfig { Name = "d" });
+        Assert.NotNull(ConfigStore.FreeLimit(beyond, next));
+    }
+
+    [Fact]
+    public void A_refused_change_is_not_saved()
+    {
+        var store = new ConfigStore(Path.Combine(TempDir(), "config.json"));
+        var pro = false;
+        store.IsPro = () => pro;
+
+        var cfg = Copy(store.Current);
+        cfg.Pages.Add(new PageConfig { Name = "c" });
+        Assert.Throws<ProRequiredException>(() => store.Save(cfg));
+        Assert.Equal(2, store.Current.Pages.Count);
+
+        pro = true;
+        store.Save(cfg);
+        Assert.Equal(3, store.Current.Pages.Count);
+
+        pro = false; // the licence was taken off: the third page stays and can still be edited
+        cfg = Copy(store.Current);
+        cfg.Pages[2].Tiles.Add(new TileConfig { Label = "x", Action = "media.next" });
+        store.Save(cfg);
+        Assert.Single(store.Current.Pages[2].Tiles);
+    }
+
+    [Fact]
+    public async Task The_server_holds_the_free_plan_until_a_pro_key_is_entered()
+    {
+        var dir = TempDir();
+        var (key, publicKey) = MakeKey();
+        var license = new LicenseStore(Path.Combine(dir, "license.txt"), publicKey);
+        var config = new ConfigStore(Path.Combine(dir, "config.json"));
+        var devices = new DeviceStore(Path.Combine(dir, "devices.json"));
+        var pairing = new PairingManager();
+        await using var server = await PadServer.StartAsync(config, devices, pairing, new RecordingActions(), port: 0, license: license);
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.Port}") };
+
+        HttpRequestMessage Admin(HttpMethod method, string path, object? body = null)
+        {
+            var req = new HttpRequestMessage(method, path);
+            req.Headers.Add(PadServer.AdminHeader, server.AdminKey);
+            if (body != null) req.Content = JsonContent.Create(body);
+            return req;
+        }
+        async Task<bool> Pro() =>
+            (await (await http.SendAsync(Admin(HttpMethod.Get, "/api/admin/license"))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pro").GetBoolean();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/admin/license")).StatusCode); // editor only
+        Assert.False(await Pro());
+
+        var cfg = Copy(config.Current);
+        cfg.Pages.Add(new PageConfig { Name = "c" });
+        var refused = await http.SendAsync(Admin(HttpMethod.Put, "/api/admin/config", cfg));
+        Assert.Equal(HttpStatusCode.PaymentRequired, refused.StatusCode);
+        Assert.True((await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pro").GetBoolean());
+        Assert.Equal(2, config.Current.Pages.Count);
+
+        // One tablet at a time: a second one takes the place of the first.
+        Assert.True((await http.PostAsJsonAsync("/api/pair", new { code = pairing.Current.Code })).IsSuccessStatusCode);
+        Assert.True((await http.PostAsJsonAsync("/api/pair", new { code = pairing.Current.Code })).IsSuccessStatusCode);
+        Assert.Equal(1, devices.Count);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.SendAsync(Admin(HttpMethod.Put, "/api/admin/license", new { key = "PADDECK-x.y" }))).StatusCode);
+        Assert.False(await Pro());
+        Assert.True((await http.SendAsync(Admin(HttpMethod.Put, "/api/admin/license", new { key }))).IsSuccessStatusCode);
+        Assert.True(await Pro());
+
+        Assert.True((await http.SendAsync(Admin(HttpMethod.Put, "/api/admin/config", cfg))).IsSuccessStatusCode);
+        Assert.Equal(3, config.Current.Pages.Count);
+        Assert.True((await http.PostAsJsonAsync("/api/pair", new { code = pairing.Current.Code })).IsSuccessStatusCode);
+        Assert.Equal(2, devices.Count);
+
+        Assert.True((await http.SendAsync(Admin(HttpMethod.Delete, "/api/admin/license"))).IsSuccessStatusCode);
+        Assert.False(await Pro());
     }
 }

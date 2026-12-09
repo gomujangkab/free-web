@@ -19,6 +19,8 @@ public sealed class PadConfig
     public string? NamesIn { get; set; }
     /// <summary>Ask the tablet browser to hide its bars on the first touch, where it can.</summary>
     public bool Fullscreen { get; set; } = true;
+    /// <summary>Ask the tablet browser not to dim or turn off its screen while the pad is showing, where it can.</summary>
+    public bool KeepScreenOn { get; set; } = true;
     public int Columns { get; set; } = 4;
     public List<PageConfig> Pages { get; set; } = new();
 }
@@ -74,6 +76,9 @@ public sealed class StepConfig
     public int? DelayMs { get; set; }
 }
 
+/// <summary>A change that needs PadDeck Pro. Nothing was saved.</summary>
+public sealed class ProRequiredException(string message) : JsonException(message);
+
 /// <summary>
 /// Loads config.json and reloads it when the file changes on disk.
 /// A broken edit never takes the pad down: the last good config stays in use
@@ -100,6 +105,47 @@ public sealed partial class ConfigStore
     public string Path { get; }
     public int Version { get; private set; } = 1;
     public string? LastError { get; private set; }
+
+    /// <summary>
+    /// Says whether this PC has PadDeck Pro. When it is set and answers no, a change may not go further
+    /// past the free plan than the config already is (see <see cref="FreeLimit"/>). Not set: no limits.
+    /// </summary>
+    public Func<bool>? IsPro { get; set; }
+
+    public const int FreePages = 2;
+    public static readonly string[] FreeThemes = { "slate", "dark", "light", "black", "sand" };
+    private static readonly string[] ProTileTypes = { "weather", "stats", "network", "photos", "screen" };
+
+    private static bool IsProTile(TileConfig t) => ProTileTypes.Contains(t.Type) || (t.Type == "action" && t.Action == "macro");
+
+    private static bool HasOwnColor(TileConfig t) => t.Color != null && !Colors.Contains(t.Color);
+
+    /// <summary>
+    /// Why going from <paramref name="current"/> to <paramref name="next"/> needs Pro, or null when it does not.
+    /// What a config already has beyond the free plan stays and keeps working (a licence that was removed,
+    /// a layout from before there were plans): only adding more of it is refused.
+    /// </summary>
+    public static string? FreeLimit(PadConfig current, PadConfig next)
+    {
+        if (next.Pages.Count > Math.Max(FreePages, current.Pages.Count))
+            return Lang.L($"무료 버전은 페이지 {FreePages}장까지입니다. 더 만들려면 PadDeck Pro가 필요합니다.",
+                $"The free version has up to {FreePages} pages. More pages need PadDeck Pro.");
+        if (!FreeThemes.Contains(next.Theme) && next.Theme != current.Theme)
+            return Lang.L("이 테마는 PadDeck Pro에서 쓸 수 있습니다.", "This theme comes with PadDeck Pro.");
+        static int Count(PadConfig cfg, Func<TileConfig, bool> which) => cfg.Pages.Sum(p => p.Tiles.Count(which));
+        if (Count(next, IsProTile) > Count(current, IsProTile))
+            return Lang.L("날씨, CPU · 메모리, 네트워크 속도, 사진 슬라이드쇼, PC 화면 보기 위젯과 매크로는 PadDeck Pro에서 쓸 수 있습니다.",
+                "The weather, CPU · memory, network speed, photo slideshow and PC screen widgets, and macros, come with PadDeck Pro.");
+        if (Count(next, HasOwnColor) > Count(current, HasOwnColor))
+            return Lang.L("직접 고른 색은 PadDeck Pro에서 쓸 수 있습니다.", "Colours you pick yourself come with PadDeck Pro.");
+        return null;
+    }
+
+    private void CheckPlan(PadConfig next)
+    {
+        if (IsPro is not { } isPro || isPro()) return;
+        if (FreeLimit(_current, next) is { } why) throw new ProRequiredException(why);
+    }
 
     public ConfigStore(string path)
     {
@@ -144,6 +190,7 @@ public sealed partial class ConfigStore
                 {
                     var parsed = Parse(File.ReadAllText(Path));
                     Relabel(parsed);
+                    CheckPlan(parsed); // a hand-edited file is held to the same plan as the editor
                     _current = parsed;
                     Lang.Use(_current.Language);
                     LastError = null;
@@ -160,6 +207,7 @@ public sealed partial class ConfigStore
 
     /// <summary>Validates and stores a config coming from the editor.</summary>
     /// <exception cref="JsonException">The config is not valid; nothing was saved.</exception>
+    /// <exception cref="ProRequiredException">The change needs PadDeck Pro; nothing was saved.</exception>
     public void Save(PadConfig config)
     {
         var text = JsonSerializer.Serialize(config, Json);
@@ -167,6 +215,7 @@ public sealed partial class ConfigStore
         Relabel(parsed);
         lock (_lock)
         {
+            CheckPlan(parsed);
             // The port is only read at start-up and is not the editor's to change.
             parsed.Port = _current.Port;
             text = JsonSerializer.Serialize(parsed, Json);

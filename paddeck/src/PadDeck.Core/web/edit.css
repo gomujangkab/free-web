@@ -13,6 +13,8 @@ select, input[type=text], input[type=number], textarea { border: 1px solid #c5cc
 header { display: flex; align-items: center; gap: 18px; padding: 10px 18px; background: #fff; border-bottom: 1px solid #d9dee6; flex-wrap: wrap; }
 header h1 { font-size: 17px; margin: 0 12px 0 0; }
 header label { display: flex; align-items: center; gap: 6px; color: #4a5565; }
+#plan { border: 1px solid #c5ccd8; background: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-weight: 600; color: #4a5565; cursor: pointer; }
+#plan.pro { border-color: #2563eb; color: #2563eb; }
 #status { margin-left: auto; font-weight: 600; color: #1f8a55; max-width: 46%; text-align: right; }
 #status.bad { color: #b3261e; }
 #status.busy { color: #6b7686; }

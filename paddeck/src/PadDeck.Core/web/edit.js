@@ -99,6 +99,7 @@
   ];
 
   let cfg = null;        // the config being edited
+  let plan = { pro: true, freeThemes: [] }; // what this PC's licence allows; the server has the last word
   let page = 0;          // page shown
   let sel = null;        // index of the selected tile on that page, or null
   let apps = null;       // installed programs, loaded on first use
@@ -136,7 +137,8 @@
         tell({ pad: 'reload', page, selected: selId() });
       } else {
         const data = await res.json().catch(() => ({}));
-        setStatus(T('저장되지 않음: ') + (data.error || T('알 수 없는 오류')), 'bad');
+        if (data.pro) { await putBack(); setStatus(data.error, 'bad'); }
+        else setStatus(T('저장되지 않음: ') + (data.error || T('알 수 없는 오류')), 'bad');
       }
     } catch (e) {
       setStatus(T('PadDeck에 연결할 수 없습니다. 실행 중인지 확인하세요.'), 'bad');
@@ -144,6 +146,51 @@
     saving = false;
     if (again) { again = false; save(); }
   }
+
+  // Shows what is saved on the PC again, after a change that needs Pro was refused.
+  async function putBack() {
+    const res = await api('GET', '/api/admin/config');
+    if (!res.ok) return;
+    cfg = (await res.json()).config;
+    page = Math.min(page, cfg.pages.length - 1);
+    sel = null;
+    renderTop(); renderTabs(); renderPanel();
+    tell({ pad: 'reload', page, selected: null });
+  }
+
+  // ----- PadDeck Pro -----
+
+  const proMark = (text, isPro) => (isPro && !plan.pro ? text + ' · Pro' : text);
+  const proTile = (t) => ['weather', 'stats', 'network', 'photos', 'screen'].includes(t.type) || t.action === 'macro';
+
+  function renderPlan() {
+    const b = $('plan');
+    b.hidden = false;
+    b.className = plan.pro ? 'pro' : '';
+    b.textContent = plan.pro ? 'PadDeck Pro' : T('무료 버전 · Pro 키 입력');
+    b.title = plan.pro ? T('이 PC에서 PadDeck Pro를 쓰고 있습니다') : T('PadDeck Pro 키를 입력하면 모든 기능이 열립니다');
+    renderPresets();
+    if (cfg) renderTop();
+  }
+
+  $('plan').onclick = async () => {
+    let res;
+    if (plan.pro) {
+      if (!plan.id) return; // no licence in use here (a development run): nothing to take off
+      if (!confirm(T('이 PC에서 PadDeck Pro를 끌까요? 같은 키로 다시 켤 수 있습니다.'))) return;
+      res = await api('DELETE', '/api/admin/license');
+    } else {
+      const entered = prompt(T('받은 PadDeck Pro 키를 붙여 넣으세요'));
+      if (entered === null || entered.trim() === '') return;
+      res = await api('PUT', '/api/admin/license', { key: entered });
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { setStatus(data.error || T('알 수 없는 오류'), 'bad'); return; }
+    const was = plan.pro;
+    plan = data;
+    renderPlan();
+    setStatus(plan.pro && !was ? T('PadDeck Pro가 켜졌습니다. 고맙습니다!') : T('무료 버전으로 바꿨습니다'));
+  };
 
   // ----- small DOM helpers -----
 
@@ -164,12 +211,13 @@
   // ----- top bar and pages -----
 
   function renderTop() {
-    options($('theme'), Object.keys(Kit.THEMES).filter((k) => k !== 'dark').map((k) => [k, Kit.THEMES[k].name]),
+    options($('theme'), Object.keys(Kit.THEMES).filter((k) => k !== 'dark').map((k) => [k, proMark(Kit.THEMES[k].name, !plan.freeThemes.includes(k))]),
       cfg.theme === 'dark' || !Kit.THEMES[cfg.theme] ? 'slate' : cfg.theme);
     options($('columns'), [2, 3, 4, 5, 6, 7, 8].map((n) => [String(n), n + T('칸')]), String(cfg.columns));
     $('rounded').checked = cfg.rounded !== false;
     $('language').value = cfg.language === 'ko' || cfg.language === 'en' ? cfg.language : 'auto';
     $('fullscreen').checked = cfg.fullscreen !== false;
+    $('awake').checked = cfg.keepScreenOn !== false;
   }
 
   function renderTabs() {
@@ -193,6 +241,7 @@
   // Every text on this page is built once, so a new language needs a fresh page.
   $('language').onchange = async (e) => { cfg.language = e.target.value; clearTimeout(saveTimer); await save(); location.reload(); };
   $('fullscreen').onchange = (e) => { cfg.fullscreen = e.target.checked; changed(); };
+  $('awake').onchange = (e) => { cfg.keepScreenOn = e.target.checked; changed(); };
   $('shape').onchange = (e) => { $('frame-wrap').className = 'shape-' + e.target.value; };
 
   $('page-add').onclick = () => {
@@ -225,7 +274,10 @@
   $('page-left').onclick = () => movePage(-1);
   $('page-right').onclick = () => movePage(1);
 
-  options($('preset'), [['', T('고르세요…')], ...PRESETS.map(([name], i) => [String(i), name])], '');
+  function renderPresets() {
+    options($('preset'), [['', T('고르세요…')], ...PRESETS.map(([name, tile], i) => [String(i), proMark(name, proTile(tile))])], '');
+  }
+  renderPresets();
   $('preset').onchange = (e) => {
     if (e.target.value === '') return;
     const tile = Object.assign({ type: 'action', span: 1 }, JSON.parse(JSON.stringify(PRESETS[Number(e.target.value)][1])));
@@ -572,6 +624,9 @@
     if (!res.ok) { $('blocked').hidden = false; return; }
     const data = await res.json();
     cfg = data.config;
+    const licence = await api('GET', '/api/admin/license').catch(() => null);
+    if (licence && licence.ok) plan = await licence.json();
+    renderPlan();
     renderTop(); renderTabs(); renderPanel();
     frame.src = '/?preview=1#k=' + key;
     if (data.error) setStatus(T('설정 파일에 오류가 있어 이전 설정을 보여 줍니다: ') + data.error, 'bad');

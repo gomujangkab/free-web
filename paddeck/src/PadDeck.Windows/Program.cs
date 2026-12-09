@@ -124,13 +124,14 @@ internal static class Program
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PadDeck");
         var config = new ConfigStore(Path.Combine(dir, "config.json"));
         var devices = new DeviceStore(Path.Combine(dir, "devices.json"));
+        var license = new LicenseStore(Path.Combine(dir, "license.txt"));
         var pairing = new PairingManager();
 
         PadServer server;
         try
         {
             // Started on a worker thread so the UI thread's message loop is never blocked on it.
-            server = Task.Run(() => PadServer.StartAsync(config, devices, pairing, new WindowsActions(), config.Current.Port))
+            server = Task.Run(() => PadServer.StartAsync(config, devices, pairing, new WindowsActions(), config.Current.Port, license: license))
                 .GetAwaiter().GetResult();
         }
         catch (Exception ex)
