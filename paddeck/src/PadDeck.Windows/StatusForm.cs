@@ -131,7 +131,10 @@ internal sealed class StatusForm : Form
         if (ClientSize != size) ClientSize = size;
 
         var row = Px(RowHeight);
-        var editWidth = Math.Max(Px(170), _edit.GetPreferredSize(Size.Empty).Width + Px(28));
+        // Measured from the text, not GetPreferredSize: a Button's preferred size is never smaller than
+        // its current size, so adding the padding to it made the button wider on every refresh.
+        var editText = TextRenderer.MeasureText(_edit.Text, _edit.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        var editWidth = Math.Max(Px(170), editText.Width + Px(36));
         _edit.SetBounds(Px(Side), rowTop, editWidth, row);
         var comboWidth = Px(180);
         _language.SetBounds(size.Width - Px(Side) - comboWidth, rowTop + (row - _language.Height) / 2, comboWidth, _language.Height);
@@ -258,7 +261,11 @@ internal sealed class StatusForm : Form
     {
         _ = Handle;
         Relayout();
-        fits = ClientSize.Width == Px(FullWidth) && ClientSize.Height == _contentHeight
+        // The window lays itself out again every second, so a second and third pass must change nothing.
+        var first = (_edit.Bounds, _language.Bounds, ClientSize);
+        for (var i = 0; i < 3; i++) Refresh2();
+        var stable = first == (_edit.Bounds, _language.Bounds, ClientSize);
+        fits = stable && ClientSize.Width == Px(FullWidth) && ClientSize.Height == _contentHeight
             && ClientRectangle.Contains(_edit.Bounds) && ClientRectangle.Contains(_language.Bounds)
             && !_edit.Bounds.IntersectsWith(_language.Bounds);
         if (picturePath != null)
@@ -281,7 +288,7 @@ internal sealed class StatusForm : Form
                 return $"{ClientSize.Width}x{ClientSize.Height} picture failed: {ex.Message}";
             }
         }
-        return $"{ClientSize.Width}x{ClientSize.Height} " + (fits ? "fits" : "CLIPPED");
+        return $"{ClientSize.Width}x{ClientSize.Height} " + (fits ? "fits" : stable ? "CLIPPED" : "CHANGES ON REFRESH");
     }
 
     protected override void Dispose(bool disposing)
