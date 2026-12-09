@@ -101,7 +101,7 @@ PadDeck 창에서 바꾸면 창과 트레이 메뉴, 태블릿 화면이 바로 
 
 - 기본 동작(미디어, 볼륨, 마이크, 앱·웹 열기, 단축키, 글자 입력, PC 잠금·종료 등), 연결, 언어, 편집 화면은 무료다.
 - 무료 한도를 이미 넘은 설정은 그대로 동작한다. 더 추가하는 것만 막는다 (`ConfigStore.FreeLimit`). 한도는 서버가 지키고, 편집 화면은 목록에 "· Pro"를 붙여 보여 줄 뿐이다.
-- 가격과 판매처는 정해지지 않았다. 무료 테마 목록은 `ConfigStore.FreeThemes`에서 바꾼다.
+- 가격은 7.99(한 번 결제, 2026-12-09 Philip 결정. 같은 날 3.99 → 9.99 → 7.99로 정함). 통화는 미국 달러로 이해했고 확인 전이다. 판매는 Stripe 직접 결제(아래). 무료 테마 목록은 `ConfigStore.FreeThemes`에서 바꾼다.
 
 ### 키 발급 (판매자만)
 
@@ -114,6 +114,25 @@ node tools/license.mjs check <키>           # 키 내용과 서명 확인
 - 공개 키는 `src/PadDeck.Core/License.cs`의 `LicenseKey.PublicKey`에 들어 있다.
 - 주문번호는 키를 가진 사람이 읽을 수 있다. 이메일이나 이름을 넣지 않는다.
 - 한계: 오프라인 확인이라 키를 여러 사람이 나눠 써도 막을 수 없고, 발급한 키를 나중에 취소할 수 없다.
+
+### 판매: Stripe 직접 결제 (2026-12-09 Philip 결정, 아직 배포 전)
+
+흐름: 사이트의 구매 버튼 → Stripe Payment Link에서 결제 → `paddeck.darimoa.com/thanks?session_id=...` 로 돌아옴 → `functions/thanks.js`가 Stripe에 결제 완료를 확인하고 Pro 키를 서명해 화면에 보여 준다. 저장하는 것이 없고, 같은 주소를 다시 열면 키를 다시 볼 수 있다.
+
+- 다른 상품의 결제(같은 Stripe 계정의 다른 Payment Link)에는 키를 주지 않는다. Stripe 시험 모드 결제에는 Pro를 켜지 않는 `test` 키를 준다.
+- 검증: 가짜 Stripe 응답으로 11가지 경우를 로컬에서 확인했고(키는 `tools/license.mjs check`로 대조), `wrangler pages functions build`가 통과했다. 실제 Stripe 결제로는 아직 확인하지 않았다.
+- 환불해도 이미 받은 키는 계속 동작한다(오프라인 확인의 한계).
+
+켜는 순서 (전부 Philip 확인 뒤):
+
+1. ~~가격을 정한다.~~ ✅ 2026-12-09: 7.99, 한 번 결제 (통화 확인 전).
+2. Stripe에서 PadDeck Pro 상품과 Payment Link를 만든다. 결제 후 이동 주소: `https://paddeck.darimoa.com/thanks?session_id={CHECKOUT_SESSION_ID}`
+3. Cloudflare Pages `paddeck` 프로젝트에 값 세 개를 넣는다: `STRIPE_SECRET_KEY`(비밀, Checkout Sessions 읽기 전용 제한 키 권장), `STRIPE_PAYMENT_LINK`(`plink_...`), `LICENSE_PRIVATE_KEY`(비밀, `~/.paddeck-license/private.pem` 내용).
+4. 배포는 `functions/`가 보이도록 **`paddeck` 폴더에서** 한다: `npx wrangler pages deploy site --project-name paddeck --branch main`
+5. Stripe 시험 모드로 한 번 결제해 `test` 키가 나오는지 본 뒤, 실제 키로 바꾼다.
+6. `site/index.html`과 `site/en/index.html`의 `BUY_URL`에 Payment Link 주소를 넣고, darimoa.com 제품 목록의 PadDeck 상태를 `soon` → `live`로 바꾼다.
+
+팔기 전에 따로 필요한 것: 실행 파일 코드 서명(없으면 Windows 경고가 뜬다), 실행 파일을 올릴 곳, 환불 정책·이용약관·개인정보 안내 페이지, 판매 명의와 세금 신고 방식(Finance, Legal & Administration 검토).
 
 ## 보안
 
