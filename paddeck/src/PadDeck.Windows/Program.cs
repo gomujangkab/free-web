@@ -37,6 +37,28 @@ internal static class Program
             var playing = sys.GetNowPlaying();
             lines.Add("nowPlaying=" + (playing == null ? "none" : "something"));
             lines.Add("apps=" + sys.ListApps().Count);
+            lines.Add("battery=" + (stats?.Battery?.ToString() ?? "none"));
+            lines.Add("outputDevices=" + CoreAudio.OutputDevices().Count + " current=" + (sys.GetOutputDevice() ?? "none"));
+            sys.SetKeepAwake(true);
+            var awake = sys.GetKeepAwake();
+            sys.SetKeepAwake(false);
+            lines.Add("keepAwake=" + awake + "->" + sys.GetKeepAwake());
+            ok &= awake && !sys.GetKeepAwake();
+            var picture = Path.Combine(Path.GetTempPath(), "paddeck-selftest-" + Guid.NewGuid().ToString("N") + ".png");
+            using (var big = new Bitmap(3000, 2000)) big.Save(picture, System.Drawing.Imaging.ImageFormat.Png);
+            var small = sys.ShrinkImage(picture, 1600);
+            if (small != null)
+            {
+                using var check = Image.FromStream(new MemoryStream(small));
+                lines.Add($"shrink=3000x2000 -> {check.Width}x{check.Height}, {small.Length} bytes");
+                ok &= check.Width == 1600 && check.Height == 1067;
+            }
+            else
+            {
+                lines.Add("shrink=failed");
+                ok = false;
+            }
+            File.Delete(picture);
 
             var dir = Path.Combine(Path.GetTempPath(), "paddeck-selftest-" + Guid.NewGuid().ToString("N"));
             var config = new ConfigStore(Path.Combine(dir, "config.json"));

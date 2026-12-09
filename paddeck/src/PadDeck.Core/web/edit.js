@@ -9,7 +9,8 @@
 
   const TYPES = [
     ['action', '버튼'], ['clock', '시계'], ['volume', '볼륨 슬라이더'],
-    ['nowPlaying', '재생 중인 곡'], ['stats', 'CPU · 메모리'], ['timer', '타이머'],
+    ['nowPlaying', '재생 중인 곡'], ['stats', 'CPU · 메모리 · 배터리'], ['timer', '타이머'],
+    ['weather', '날씨'], ['network', '네트워크 속도'], ['photos', '사진 슬라이드쇼'], ['label', '글자 타일'],
   ];
   const ACTIONS = [
     ['media.playPause', '재생 / 정지'], ['media.next', '다음 곡'], ['media.prev', '이전 곡'],
@@ -18,8 +19,24 @@
     ['launch', '프로그램 · 파일 · 폴더 열기'], ['open', '웹 주소 열기'],
     ['hotkey', '키보드 단축키 누르기'], ['text', '글자 입력하기'],
     ['system.lock', '화면 잠금'], ['system.displayOff', '모니터 끄기'],
-    ['system.sleep', 'PC 절전'], ['system.darkMode', '다크 모드 전환'],
+    ['system.sleep', 'PC 절전'], ['system.hibernate', 'PC 최대 절전'],
+    ['system.shutdown', 'PC 종료'], ['system.restart', 'PC 다시 시작'],
+    ['system.darkMode', '다크 모드 전환'], ['system.keepAwake', '절전 방지 켜기 / 끄기'],
+    ['audio.nextOutput', '소리 출력 장치 바꾸기'],
+    ['page', '다른 페이지로 이동'], ['macro', '매크로 (여러 동작 차례로)'],
   ];
+  const STEP_ACTIONS = ACTIONS.filter(([a]) => a !== 'macro' && a !== 'page');
+  const ZONES = [
+    ['', 'PC와 같은 시간'], ['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '베이징 · 상하이'],
+    ['Asia/Hong_Kong', '홍콩'], ['Asia/Singapore', '싱가포르'], ['Asia/Bangkok', '방콕'], ['Asia/Ho_Chi_Minh', '호치민'],
+    ['Asia/Kolkata', '인도'], ['Asia/Dubai', '두바이'], ['Europe/Istanbul', '이스탄불'], ['Europe/Moscow', '모스크바'],
+    ['Europe/Berlin', '베를린'], ['Europe/Paris', '파리'], ['Europe/London', '런던'],
+    ['America/Sao_Paulo', '상파울루'], ['America/New_York', '뉴욕'], ['America/Chicago', '시카고'],
+    ['America/Denver', '덴버'], ['America/Los_Angeles', '로스앤젤레스'], ['America/Vancouver', '밴쿠버'],
+    ['Pacific/Honolulu', '호놀룰루'], ['Pacific/Auckland', '오클랜드'], ['Australia/Sydney', '시드니'], ['UTC', 'UTC'],
+  ];
+  const SEOUL = { city: '서울', lat: 37.57, lon: 126.98 };
+  const PICTURES = '%USERPROFILE%\\Pictures';
   const PRESETS = [
     ['버튼 (빈 버튼)', { label: '새 버튼', icon: 'star', action: 'media.playPause' }],
     ['재생 / 정지', { label: '재생 / 정지', icon: 'play', action: 'media.playPause', color: 'blue' }],
@@ -41,12 +58,30 @@
     ['화면 잠금', { label: '화면 잠금', icon: 'lock', action: 'system.lock' }],
     ['모니터 끄기', { label: '모니터 끄기', icon: 'moon', action: 'system.displayOff' }],
     ['PC 절전', { label: '절전', icon: 'power', action: 'system.sleep' }],
+    ['PC 최대 절전 (길게 눌러 실행)', { label: '최대 절전', icon: 'power', action: 'system.hibernate', hold: true }],
+    ['PC 종료 (길게 눌러 실행)', { label: 'PC 종료', icon: 'power', action: 'system.shutdown', color: 'red', hold: true }],
+    ['PC 다시 시작 (길게 눌러 실행)', { label: '다시 시작', icon: 'power', action: 'system.restart', color: 'amber', hold: true }],
     ['다크 모드 전환', { label: '다크 모드', icon: 'moon', action: 'system.darkMode' }],
+    ['절전 방지', { label: '절전 방지', icon: 'monitor', action: 'system.keepAwake' }],
+    ['소리 출력 장치 바꾸기', { label: '출력 장치', icon: 'volUp', action: 'audio.nextOutput' }],
+    ['다른 페이지로 이동', { label: '이동', icon: 'folder', action: 'page', target: '' }],
+    ['매크로 (여러 동작 차례로)', { label: '매크로', icon: 'star', action: 'macro', steps: [{ action: 'hotkey', keys: 'ctrl+c', delayMs: 150 }, { action: 'hotkey', keys: 'ctrl+v', delayMs: 150 }] }],
+    ['단축키: 작업 관리자', { label: '작업 관리자', icon: 'chip', action: 'hotkey', keys: 'ctrl+shift+esc' }],
+    ['단축키: 창 닫기', { label: '창 닫기', icon: 'keyboard', action: 'hotkey', keys: 'alt+f4', hold: true }],
+    ['단축키: 새로 고침', { label: '새로 고침', icon: 'keyboard', action: 'hotkey', keys: 'f5' }],
+    ['단축키: 전체 화면', { label: '전체 화면', icon: 'monitor', action: 'hotkey', keys: 'f11' }],
+    ['단축키: 가상 데스크톱 →', { label: '다음 데스크톱', icon: 'monitor', action: 'hotkey', keys: 'ctrl+win+right' }],
+    ['단축키: 이모지 창', { label: '이모지', icon: 'star', action: 'hotkey', keys: 'win+period' }],
     ['위젯: 시계', { type: 'clock', span: 2 }],
     ['위젯: 볼륨 슬라이더', { type: 'volume', span: 2, label: '볼륨' }],
     ['위젯: 재생 중인 곡', { type: 'nowPlaying', span: 2 }],
     ['위젯: CPU · 메모리', { type: 'stats', span: 2 }],
     ['위젯: 타이머', { type: 'timer', label: '집중', minutes: 25 }],
+    ['위젯: 날씨', Object.assign({ type: 'weather', span: 2 }, SEOUL)],
+    ['위젯: 세계 시계 (뉴욕)', { type: 'clock', span: 2, label: '뉴욕', timeZone: 'America/New_York' }],
+    ['위젯: 네트워크 속도', { type: 'network', span: 2 }],
+    ['위젯: 사진 슬라이드쇼', { type: 'photos', span: 2, folder: PICTURES, seconds: 15 }],
+    ['위젯: 글자 타일', { type: 'label', label: '메모', span: 2 }],
   ];
 
   let cfg = null;        // the config being edited
@@ -176,6 +211,7 @@
     if (e.target.value === '') return;
     const tile = Object.assign({ type: 'action', span: 1 }, JSON.parse(JSON.stringify(PRESETS[Number(e.target.value)][1])));
     tile.span = Math.min(tile.span, cfg.columns);
+    if (tile.action === 'page') { const other = cfg.pages.find((p, i) => i !== page) || cfg.pages[0]; tile.target = other.name; tile.label = other.name || '이동'; }
     e.target.value = '';
     if (cfg.pages[page].tiles.length >= 48) { setStatus('한 페이지에 버튼은 48개까지입니다', 'bad'); return; }
     cfg.pages[page].tiles.push(tile);
@@ -211,13 +247,72 @@
         t.type = e.target.value;
         if (t.type === 'action' && !t.action) t.action = 'media.playPause';
         if (t.type === 'timer' && !t.minutes) t.minutes = 25;
-        if (t.type !== 'action' && t.type !== 'timer' && (t.span || 1) < 2) t.span = Math.min(2, cfg.columns);
+        if (t.type === 'weather' && (t.lat === undefined || t.lat === null)) Object.assign(t, SEOUL);
+        if (t.type === 'photos' && !t.folder) { t.folder = PICTURES; t.seconds = 15; }
+        if (t.type !== 'action' && t.type !== 'timer' && t.type !== 'label' && (t.span || 1) < 2) t.span = Math.min(2, cfg.columns);
         renderPanel(); changed();
       },
     }), TYPES, t.type || 'action')));
 
-    if (t.type === 'action' || t.type === 'volume' || t.type === 'timer')
-      kids.push(field('이름', text('label', '버튼에 보일 글자', 40)));
+    if (['action', 'volume', 'timer', 'label'].includes(t.type))
+      kids.push(field(t.type === 'label' ? '글자' : '이름', text('label', '버튼에 보일 글자', 40)));
+
+    if (t.type === 'clock') {
+      kids.push(field('시간대', options(h('select', {
+        onchange: (e) => {
+          const zone = ZONES.find(([z]) => z === e.target.value);
+          if (zone[0]) { t.timeZone = zone[0]; t.label = zone[1]; } else { delete t.timeZone; delete t.label; }
+          renderPanel(); changed();
+        },
+      }), ZONES, t.timeZone || '')));
+      kids.push(field('표시할 이름 (선택)', text('label', '예: 서울', 40)));
+      kids.push(h('label', { className: 'field check' }, h('input', {
+        type: 'checkbox', checked: t.hour12 === true, onchange: (e) => set('hour12', e.target.checked ? true : null),
+      }), ' 오전/오후 12시간제로 표시'));
+    }
+
+    if (t.type === 'weather') {
+      const q = h('input', { type: 'text', placeholder: '도시 이름 (예: 부산, Tokyo)', maxLength: 60 });
+      const results = h('select', { hidden: true });
+      const find = h('button', { type: 'button', textContent: '찾기' });
+      const search = async () => {
+        if (!q.value.trim()) return;
+        find.disabled = true;
+        let list = [];
+        try {
+          const res = await api('GET', '/api/admin/places?q=' + encodeURIComponent(q.value.trim()));
+          list = res.ok ? await res.json() : [];
+        } catch (e) { /* shown as no result */ }
+        find.disabled = false;
+        results.hidden = false;
+        options(results, [['', list.length ? '검색 결과에서 고르세요…' : '찾지 못했습니다 (PC의 인터넷 연결 확인)'],
+          ...list.map((pl, i) => [String(i), pl.region ? `${pl.name} (${pl.region})` : pl.name])], '');
+        results.onchange = () => {
+          const pl = list[Number(results.value)];
+          if (!pl) return;
+          t.city = pl.name.slice(0, 40); t.lat = pl.lat; t.lon = pl.lon;
+          renderPanel(); changed();
+        };
+      };
+      find.onclick = search;
+      q.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
+      kids.push(group('도시', h('p', { className: 'none', style: 'margin:0 0 6px', textContent: '지금: ' + (t.city || '선택 안 됨') }),
+        h('div', { className: 'row' }, q, find), results,
+        h('small', { textContent: '날씨는 PC가 인터넷(Open-Meteo)에서 가져옵니다. 도시 위치만 전송됩니다.' })));
+    }
+
+    if (t.type === 'photos') {
+      kids.push(field('사진 폴더 (PC의 경로)', text('folder', '예: C:\\Users\\이름\\Pictures', 400),
+        h('small', { textContent: '이 폴더 바로 안에 있는 jpg, png, gif, webp, bmp 파일을 차례로 보여 줍니다.' })));
+      kids.push(field('사진 한 장당 시간 (초)', h('input', {
+        type: 'number', min: 5, max: 3600, value: t.seconds || 15,
+        oninput: (e) => set('seconds', Math.max(5, Math.min(3600, Number(e.target.value) || 15))),
+      })));
+    }
+    if (t.type === 'network')
+      kids.push(h('p', { className: 'none', textContent: 'PC의 인터넷 받기/보내기 속도를 보여 줍니다.' }));
+    if (t.type === 'stats')
+      kids.push(h('p', { className: 'none', textContent: 'CPU와 메모리 사용률을 보여 줍니다. 노트북이면 배터리도 함께 나옵니다.' }));
 
     if (t.type === 'timer')
       kids.push(field('시간 (분)', h('input', {
@@ -281,6 +376,22 @@
           value: t.text || '', maxLength: 500, oninput: (e) => set('text', e.target.value),
         }), h('small', { textContent: '버튼을 누르면 PC에서 커서가 있는 곳에 이 글자가 입력됩니다. 비밀번호는 넣지 마세요.' })));
 
+      if (t.action === 'page') {
+        const names = cfg.pages.map((p) => p.name).filter((n, i) => n && i !== page);
+        kids.push(field('이동할 페이지', options(h('select', { onchange: (e) => set('target', e.target.value) }),
+          [['', '고르세요…'], ...names.map((n) => [n, n])], names.includes(t.target) ? t.target : '')));
+      }
+      if (t.action === 'audio.nextOutput')
+        kids.push(h('p', { className: 'none', textContent: '누를 때마다 스피커 → 헤드폰처럼 다음 출력 장치로 바뀌고, 버튼에 장치 이름이 표시됩니다.' }));
+      if (t.action === 'system.keepAwake')
+        kids.push(h('p', { className: 'none', textContent: '켜 두면 PC가 절전으로 들어가거나 화면이 꺼지지 않습니다. PadDeck을 끄면 풀립니다.' }));
+      if (t.action === 'macro') kids.push(macroEditor(t));
+      kids.push(h('label', { className: 'field check' }, h('input', {
+        type: 'checkbox', checked: t.hold === true, onchange: (e) => set('hold', e.target.checked ? true : null),
+      }), ' 길게 눌러야 실행 (실수 방지)'));
+    }
+
+    if (t.type === 'action' || t.type === 'label') {
       // icon
       const icons = h('div', { className: 'icons' });
       const none = h('button', { type: 'button', textContent: '없음', className: t.icon ? '' : 'on', onclick: () => set('icon', null, true) });
@@ -355,6 +466,45 @@
     }
     kids.push(tools);
     panel.replaceChildren(...kids);
+  }
+
+  // The list of steps of a macro button.
+  function macroEditor(t) {
+    t.steps = t.steps || [];
+    const box = h('div', { className: 'field' }, h('span', { textContent: '차례로 실행할 동작' }));
+    t.steps.forEach((step, i) => {
+      const setStep = (prop, value) => {
+        if (value === '' || value === null || value === undefined) delete step[prop]; else step[prop] = value;
+        changed();
+      };
+      const input = (prop, placeholder) => h('input', {
+        type: 'text', value: step[prop] || '', placeholder, maxLength: 400, oninput: (e) => setStep(prop, e.target.value),
+      });
+      const row = h('div', { className: 'step' });
+      row.append(h('div', { className: 'row' },
+        h('b', { textContent: String(i + 1) }),
+        options(h('select', {
+          onchange: (e) => { step.action = e.target.value; renderPanel(); changed(); },
+        }), STEP_ACTIONS, step.action),
+        h('button', { type: 'button', textContent: '▲', title: '위로', disabled: i === 0, onclick: () => { [t.steps[i - 1], t.steps[i]] = [t.steps[i], t.steps[i - 1]]; renderPanel(); changed(); } }),
+        h('button', { type: 'button', textContent: '▼', title: '아래로', disabled: i === t.steps.length - 1, onclick: () => { [t.steps[i + 1], t.steps[i]] = [t.steps[i], t.steps[i + 1]]; renderPanel(); changed(); } }),
+        h('button', { type: 'button', textContent: '✕', title: '단계 삭제', className: 'danger', onclick: () => { t.steps.splice(i, 1); renderPanel(); changed(); } })));
+      if (step.action === 'launch') row.append(input('target', '프로그램 · 파일 · 폴더'), input('args', '추가 인수 (선택)'));
+      if (step.action === 'open') row.append(input('target', 'https://'));
+      if (step.action === 'hotkey') row.append(input('keys', '예: ctrl+shift+s'));
+      if (step.action === 'text') row.append(input('text', '입력할 글자'));
+      row.append(h('label', { className: 'row delay' }, '이 동작 뒤 쉬는 시간', h('input', {
+        type: 'number', min: 0, max: 10000, step: 50, value: step.delayMs === undefined || step.delayMs === null ? 150 : step.delayMs,
+        oninput: (e) => setStep('delayMs', Math.max(0, Math.min(10000, Number(e.target.value) || 0))),
+      }), '밀리초'));
+      box.append(row);
+    });
+    box.append(h('button', {
+      type: 'button', textContent: '+ 단계 추가', disabled: t.steps.length >= 12,
+      onclick: () => { t.steps.push({ action: 'hotkey', keys: 'ctrl+c', delayMs: 150 }); renderPanel(); changed(); },
+    }));
+    box.append(h('small', { textContent: '프로그램을 연 뒤 다음 동작까지는 쉬는 시간을 1000밀리초(1초) 이상 주는 것이 좋습니다.' }));
+    return box;
   }
 
   // Name of a pressed key in the form the PC understands; null for a lone modifier.

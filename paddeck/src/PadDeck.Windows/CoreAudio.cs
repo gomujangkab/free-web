@@ -18,7 +18,7 @@ internal static class CoreAudio
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
-        [PreserveSig] int EnumAudioEndpoints(EDataFlow dataFlow, int stateMask, out IntPtr devices);
+        [PreserveSig] int EnumAudioEndpoints(EDataFlow dataFlow, int stateMask, out IMMDeviceCollection? devices);
         [PreserveSig] int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice? endpoint);
     }
 
@@ -28,6 +28,153 @@ internal static class CoreAudio
         [PreserveSig]
         int Activate(ref Guid iid, int clsCtx, IntPtr activationParams,
             [MarshalAs(UnmanagedType.IUnknown)] out object? instance);
+        [PreserveSig] int OpenPropertyStore(int access, out IPropertyStore? store);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string? id);
+        [PreserveSig] int GetState(out int state);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int Item(uint index, out IMMDevice? device);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyKey { public Guid FormatId; public int PropertyId; }
+
+    // Enough of PROPVARIANT to read a string: 8 header bytes, then a pointer, then padding.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropVariant { public ushort Type, R1, R2, R3; public IntPtr Pointer; public IntPtr Extra; }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant value);
+
+    // Windows has no documented way to change the default device; this is the interface
+    // its own sound settings use, unchanged since Windows 7. Only SetDefaultEndpoint is
+    // called, the ten slots before it are placeholders that keep the order right.
+    [ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")]
+    private class PolicyConfigClient { }
+
+    [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPolicyConfig
+    {
+        [PreserveSig] int GetMixFormat();
+        [PreserveSig] int GetDeviceFormat();
+        [PreserveSig] int ResetDeviceFormat();
+        [PreserveSig] int SetDeviceFormat();
+        [PreserveSig] int GetProcessingPeriod();
+        [PreserveSig] int SetProcessingPeriod();
+        [PreserveSig] int GetShareMode();
+        [PreserveSig] int SetShareMode();
+        [PreserveSig] int GetPropertyValue();
+        [PreserveSig] int SetPropertyValue();
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, ERole role);
+    }
+
+    private static PropertyKey _friendlyName = new() { FormatId = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), PropertyId = 14 };
+
+    private static string? NameOf(IMMDevice device)
+    {
+        if (device.OpenPropertyStore(0 /* read */, out var store) != 0 || store == null) return null;
+        try
+        {
+            if (store.GetValue(ref _friendlyName, out var value) != 0) return null;
+            try
+            {
+                return value.Type == 31 /* VT_LPWSTR */ ? Marshal.PtrToStringUni(value.Pointer) : null;
+            }
+            finally
+            {
+                PropVariantClear(ref value);
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(store);
+        }
+    }
+
+    /// <summary>Active output devices as (id, name), in the order Windows lists them.</summary>
+    public static List<(string Id, string Name)> OutputDevices()
+    {
+        var list = new List<(string, string)>();
+        object? enumerator = null;
+        IMMDeviceCollection? devices = null;
+        try
+        {
+            enumerator = new MMDeviceEnumerator();
+            if (((IMMDeviceEnumerator)enumerator).EnumAudioEndpoints(EDataFlow.Render, 1 /* active */, out devices) != 0 || devices == null)
+                return list;
+            devices.GetCount(out var count);
+            for (uint i = 0; i < count; i++)
+            {
+                if (devices.Item(i, out var device) != 0 || device == null) continue;
+                try
+                {
+                    if (device.GetId(out var id) == 0 && id != null) list.Add((id, NameOf(device) ?? "출력 장치"));
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(device);
+                }
+            }
+        }
+        catch (COMException) { }
+        finally
+        {
+            if (devices != null) Marshal.ReleaseComObject(devices);
+            if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+        }
+        return list;
+    }
+
+    public static (string Id, string Name)? DefaultOutput()
+    {
+        object? enumerator = null;
+        IMMDevice? device = null;
+        try
+        {
+            enumerator = new MMDeviceEnumerator();
+            if (((IMMDeviceEnumerator)enumerator).GetDefaultAudioEndpoint(EDataFlow.Render, ERole.Multimedia, out device) != 0 || device == null)
+                return null;
+            return device.GetId(out var id) == 0 && id != null ? (id, NameOf(device) ?? "출력 장치") : null;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (device != null) Marshal.ReleaseComObject(device);
+            if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+        }
+    }
+
+    public static void SetDefaultOutput(string deviceId)
+    {
+        var policy = new PolicyConfigClient();
+        try
+        {
+            var config = (IPolicyConfig)policy;
+            foreach (var role in new[] { ERole.Console, ERole.Multimedia, ERole.Communications })
+            {
+                var hr = config.SetDefaultEndpoint(deviceId, role);
+                if (hr != 0) Marshal.ThrowExceptionForHR(hr);
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(policy);
+        }
     }
 
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

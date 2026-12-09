@@ -47,14 +47,15 @@ public sealed class PadServer : IAsyncDisposable
     /// </summary>
     public static async Task<PadServer> StartAsync(
         ConfigStore config, DeviceStore devices, PairingManager pairing, ISystemActions sys,
-        int port, int attempts = 10, Action<string>? log = null)
+        int port, int attempts = 10, Action<string>? log = null, HttpMessageHandler? weatherHandler = null)
     {
+        var weather = new WeatherService(weatherHandler);
         var adminKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         IOException? last = null;
         for (var i = 0; i < Math.Max(1, attempts); i++)
         {
             var tryPort = port == 0 ? 0 : port + i;
-            var app = Build(config, devices, pairing, sys, tryPort, adminKey, log);
+            var app = Build(config, devices, pairing, sys, tryPort, adminKey, log, weather);
             try
             {
                 await app.StartAsync();
@@ -73,8 +74,10 @@ public sealed class PadServer : IAsyncDisposable
 
     private static WebApplication Build(
         ConfigStore config, DeviceStore devices, PairingManager pairing, ISystemActions sys,
-        int port, string adminKey, Action<string>? log)
+        int port, string adminKey, Action<string>? log, WeatherService weather)
     {
+        var net = new NetMeter();
+        var photos = new PhotoStore();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(o =>
@@ -109,21 +112,41 @@ public sealed class PadServer : IAsyncDisposable
         object State()
         {
             var cfg = config.Current;
-            var types = cfg.Pages.SelectMany(p => p.Tiles).Select(t => t.Type).ToHashSet();
+            var tiles = cfg.Pages.SelectMany(p => p.Tiles).ToList();
+            bool Any(string type) => tiles.Exists(t => t.Type == type);
+            bool AnyAction(string action) => tiles.Exists(t => t.Type == "action" && t.Action == action);
+
+            // Other cities' clocks: minutes ahead of UTC right now (daylight saving included).
+            Dictionary<string, int>? zones = null;
+            foreach (var id in tiles.Where(t => t.Type == "clock" && !string.IsNullOrEmpty(t.TimeZone)).Select(t => t.TimeZone!).Distinct())
+            {
+                if (!TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone)) continue;
+                (zones ??= new())[id] = (int)zone.GetUtcOffset(DateTimeOffset.UtcNow).TotalMinutes;
+            }
+
+            Dictionary<string, WeatherNow?>? forecasts = null;
+            foreach (var t in tiles.Where(t => t.Type == "weather" && t.Lat != null && t.Lon != null))
+                (forecasts ??= new())[WeatherService.Key(t.Lat!.Value, t.Lon!.Value)] = weather.Get(t.Lat.Value, t.Lon.Value);
+
             return new
             {
                 volume = sys.GetVolume(),
                 muted = sys.GetMuted(),
                 micMuted = sys.GetMicMuted(),
-                // Only asked for when a tile shows them.
-                nowPlaying = types.Contains("nowPlaying") ? sys.GetNowPlaying() : null,
-                stats = types.Contains("stats") ? sys.GetStats() : null,
+                // The rest is only looked up when a tile shows it.
+                nowPlaying = Any("nowPlaying") ? sys.GetNowPlaying() : null,
+                stats = Any("stats") ? sys.GetStats() : null,
+                net = Any("network") ? net.Read() : null,
+                keepAwake = AnyAction("system.keepAwake") ? sys.GetKeepAwake() : (bool?)null,
+                outputDevice = AnyAction("audio.nextOutput") ? sys.GetOutputDevice() : null,
+                zones,
+                weather = forecasts,
                 layoutVersion = config.Version,
                 // PC wall-clock time, so a tablet with a wrong clock still shows the right one.
                 nowLocalMs = DateTimeOffset.Now.ToUnixTimeMilliseconds() + (long)DateTimeOffset.Now.Offset.TotalMilliseconds,
+                nowUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             };
         }
-
 
         app.MapGet("/", () => Asset("index.html", "text/html; charset=utf-8"));
         app.MapGet("/app.css", () => Asset("app.css", "text/css; charset=utf-8"));
@@ -164,6 +187,46 @@ public sealed class PadServer : IAsyncDisposable
 
         app.MapGet("/api/admin/apps", (HttpContext ctx) =>
             Admin(ctx) ? Results.Json(sys.ListApps()) : Results.StatusCode(403));
+
+        app.MapGet("/api/admin/places", async (HttpContext ctx) =>
+        {
+            if (!Admin(ctx)) return Results.StatusCode(403);
+            var q = ctx.Request.Query["q"].ToString().Trim();
+            if (q.Length is 0 or > 60) return Results.Json(Array.Empty<Place>());
+            try
+            {
+                return Results.Json(await weather.Search(q));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            {
+                return Results.Json(new { error = "도시를 찾지 못했습니다. PC의 인터넷 연결을 확인하세요." }, statusCode: 502);
+            }
+        });
+
+        // One picture of a slideshow tile. Named by position, never by path, so the
+        // tablet can only ever get image files from the folder chosen on the PC.
+        app.MapGet("/api/photo", (HttpContext ctx) =>
+        {
+            if (!Authed(ctx)) return Results.Unauthorized();
+            var tile = FindTile(config.Current, ctx.Request.Query["id"].ToString());
+            if (tile == null || tile.Type != "photos" || string.IsNullOrWhiteSpace(tile.Folder)) return Results.NotFound();
+            var files = photos.Files(tile.Folder);
+            if (files.Length == 0 || !int.TryParse(ctx.Request.Query["n"], out var n) || n < 0) return Results.NotFound();
+            var path = files[n % files.Length];
+            ctx.Response.Headers.CacheControl = "private, max-age=600";
+            try
+            {
+                var small = sys.ShrinkImage(path, 1600);
+                if (small != null) return Results.Bytes(small, "image/jpeg");
+                var info = new FileInfo(path);
+                if (!info.Exists || info.Length > PhotoStore.MaxBytes) return Results.NotFound();
+                return Results.File(path, PhotoStore.ContentType(path) ?? "application/octet-stream");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Results.NotFound();
+            }
+        });
 
         app.MapPost("/api/pair", async (HttpContext ctx) =>
         {
@@ -209,6 +272,14 @@ public sealed class PadServer : IAsyncDisposable
                         span = t.Span,
                         minutes = t.Minutes,
                         action = t.Type == "action" ? t.Action : null,
+                        hold = t.Hold == true ? true : (bool?)null,
+                        // A page name is not a secret; every other target stays on the PC.
+                        page = t.Type == "action" && t.Action == "page" ? t.Target : null,
+                        zone = t.Type == "clock" ? t.TimeZone : null,
+                        hour12 = t.Hour12 == true ? true : (bool?)null,
+                        seconds = t.Seconds,
+                        city = t.Type == "weather" ? t.City : null,
+                        place = t.Type == "weather" && t.Lat != null && t.Lon != null ? WeatherService.Key(t.Lat.Value, t.Lon.Value) : null,
                     }),
                 }),
             });
@@ -229,7 +300,7 @@ public sealed class PadServer : IAsyncDisposable
             if (tile == null || tile.Type is not ("action" or "nowPlaying")) return Results.NotFound();
             try
             {
-                ActionDispatcher.Execute(tile, sys);
+                ActionDispatcher.Execute(tile, sys, log);
             }
             catch (Exception ex)
             {
@@ -253,7 +324,7 @@ public sealed class PadServer : IAsyncDisposable
 
     private static TileConfig? FindTile(PadConfig cfg, string id)
     {
-        if (id.Length > 16 || id[0] != 'p') return null;
+        if (id.Length is 0 or > 16 || id[0] != 'p') return null;
         var sep = id.IndexOf('t');
         if (sep < 2) return null;
         if (!int.TryParse(id.AsSpan(1, sep - 1), out var pi) || !int.TryParse(id.AsSpan(sep + 1), out var ti)) return null;

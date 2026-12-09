@@ -28,6 +28,8 @@
   var state = null;       // last /api/state answer
   var pageIndex = 0;
   var clockOffset = 0;    // PC wall-clock minus this tablet's clock
+  var utcOffset = 0;      // true UTC minus this tablet's clock
+  var photoJobs = [];     // slideshow timers of the page on screen
   var fails = 0;
   var pollTimer = null;
   var live = null;        // elements of the current page that follow state
@@ -238,6 +240,7 @@
   function applyState(s) {
     state = s;
     clockOffset = s.nowLocalMs - new Date().getTime();
+    if (has(s.nowUtcMs)) utcOffset = s.nowUtcMs - new Date().getTime();
     if (layout && s.layoutVersion !== layout.version) { reloadLayout(); return; }
     paintState();
   }
@@ -274,6 +277,28 @@
       st.mem.textContent = ss ? ss.memory + '%' : '–';
       st.cpuBar.style.width = (ss ? ss.cpu : 0) + '%';
       st.memBar.style.width = (ss ? ss.memory : 0) + '%';
+      var hasBat = !!ss && has(ss.battery);
+      st.batRow.style.display = hasBat ? '' : 'none';
+      st.fit(hasBat ? 3 : 2);
+      if (hasBat) {
+        st.bat.textContent = ss.battery + '%' + (ss.charging ? ' ⚡' : '');
+        st.batBar.style.width = ss.battery + '%';
+      }
+    }
+    for (i = 0; i < live.nets.length; i++) {
+      live.nets[i].down.textContent = state.net ? speed(state.net.down) : '–';
+      live.nets[i].up.textContent = state.net ? speed(state.net.up) : '–';
+    }
+    for (i = 0; i < live.awakes.length; i++) {
+      toggle(live.awakes[i].tile, 'on', !!state.keepAwake);
+      live.awakes[i].sub.textContent = state.keepAwake ? '켜짐' : '꺼짐';
+    }
+    for (i = 0; i < live.outs.length; i++) live.outs[i].sub.textContent = state.outputDevice || '';
+    for (i = 0; i < live.weathers.length; i++) {
+      var ww = live.weathers[i];
+      var wx = state.weather && ww.place ? state.weather[ww.place] : null;
+      ww.temp.textContent = wx ? wx.icon + ' ' + wx.temp + '°' : '–';
+      ww.sub.textContent = wx ? wx.text + ' · 최고 ' + wx.high + '° / 최저 ' + wx.low + '°' : '날씨 정보를 기다리는 중';
     }
     tick();
   }
@@ -282,13 +307,18 @@
   function tick() {
     if (!live) return;
     var now = new Date().getTime();
-    var d = new Date(now + clockOffset);
-    var time = pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
-    var date = (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + DAYS[d.getUTCDay()] + '요일';
     var i;
     for (i = 0; i < live.clocks.length; i++) {
-      live.clocks[i].time.textContent = time;
-      live.clocks[i].date.textContent = date;
+      var c = live.clocks[i];
+      // Another city's clock when its zone is known; otherwise the PC's own time.
+      var zoned = c.zone && state && state.zones && has(state.zones[c.zone]);
+      var d = new Date(zoned ? now + utcOffset + state.zones[c.zone] * 60000 : now + clockOffset);
+      var hh = d.getUTCHours();
+      var time;
+      if (c.hour12) time = (hh < 12 ? '오전 ' : '오후 ') + (hh % 12 === 0 ? 12 : hh % 12) + ':' + pad2(d.getUTCMinutes());
+      else time = pad2(hh) + ':' + pad2(d.getUTCMinutes());
+      c.time.textContent = time;
+      c.date.textContent = (c.name ? c.name + ' · ' : '') + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + DAYS[d.getUTCDay()] + '요일';
     }
     for (i = 0; i < live.timers.length; i++) paintTimer(live.timers[i], now);
   }
@@ -313,7 +343,61 @@
       : tm.left < tm.full ? '멈춤 · 길게 눌러 초기화' : '눌러서 시작';
   }
 
+  function speed(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB/s';
+    if (bytes >= 1024) return Math.round(bytes / 1024) + ' KB/s';
+    return bytes + ' B/s';
+  }
+
+  function pageByName(name) {
+    for (var i = 0; i < layout.pages.length; i++) if (layout.pages[i].name === name) return i;
+    return -1;
+  }
+
+  // Slideshow: fetch each picture with the pairing token and show it as the tile's background.
+  function startPhotos(t, tile, note) {
+    var job = { n: 0, timer: null, url: null, dead: false };
+    photoJobs.push(job);
+    function next() {
+      if (job.dead) return;
+      var x = new XMLHttpRequest();
+      x.open('GET', '/api/photo?id=' + encodeURIComponent(t.id) + '&n=' + job.n, true);
+      x.responseType = 'blob';
+      if (token) x.setRequestHeader('X-Pad-Token', token);
+      if (adminKey) x.setRequestHeader('X-Pad-Admin', adminKey);
+      x.onload = function () {
+        if (job.dead) return;
+        if (x.status === 200 && x.response) {
+          var old = job.url;
+          job.url = window.URL.createObjectURL(x.response);
+          tile.style.backgroundImage = 'url(' + job.url + ')';
+          note.style.display = 'none';
+          if (old) window.URL.revokeObjectURL(old);
+          job.n++;
+        } else {
+          note.style.display = '';
+          note.textContent = job.n === 0 ? '폴더에 사진이 없습니다' : '';
+          job.n = 0;
+        }
+        job.timer = setTimeout(next, Math.max(5, t.seconds || 15) * 1000);
+      };
+      x.onerror = function () { if (!job.dead) job.timer = setTimeout(next, 15000); };
+      x.send(null);
+    }
+    next();
+  }
+
+  function stopPhotos() {
+    for (var i = 0; i < photoJobs.length; i++) {
+      photoJobs[i].dead = true;
+      if (photoJobs[i].timer) clearTimeout(photoJobs[i].timer);
+      if (photoJobs[i].url) window.URL.revokeObjectURL(photoJobs[i].url);
+    }
+    photoJobs = [];
+  }
+
   function pressTile(t, tile) {
+    if (t.action === 'page') { goPage(pageByName(t.page)); return; }
     api('POST', '/api/press', { id: t.id, version: layout.version }, function (status, data) {
       if (status === 401) { forget(); return; }
       if (status === 409) { reloadLayout(); return; }
@@ -403,7 +487,8 @@
     var page = layout.pages[pageIndex];
     var cols = layout.columns;
     var tabs = layout.pages.length > 1;
-    live = { mics: [], mutes: [], sliders: [], clocks: [], nows: [], stats: [], timers: [], tiles: {} };
+    live = { mics: [], mutes: [], sliders: [], clocks: [], nows: [], stats: [], timers: [], nets: [], awakes: [], outs: [], weathers: [], tiles: {} };
+    stopPhotos();
 
     root.innerHTML = '';
     root.className = tabs ? 'has-tabs' : '';
@@ -452,7 +537,60 @@
         px(date, Math.max(12, h * 0.12));
         mid.appendChild(time); mid.appendChild(date);
         tile.appendChild(mid);
-        live.clocks.push({ time: time, date: date });
+        if (t.hour12) px(time, Math.min(h * 0.36, w * 0.17));
+        live.clocks.push({ time: time, date: date, zone: t.zone, hour12: !!t.hour12, name: t.label });
+        return;
+      }
+      if (t.type === 'weather') {
+        tile.className += ' weather';
+        var wcity = el('span', 'head', t.city || '날씨');
+        px(wcity, Math.max(12, h * 0.13));
+        var temp = el('span', 'big', '–');
+        px(temp, Math.min(h * 0.36, w * 0.22));
+        temp.style.marginTop = '0.25em';
+        sub = el('span', 'sub', '');
+        px(sub, Math.max(11, h * 0.11));
+        sub.style.marginTop = '0.6em';
+        mid.appendChild(wcity); mid.appendChild(temp); mid.appendChild(sub);
+        tile.appendChild(mid);
+        live.weathers.push({ place: t.place, temp: temp, sub: sub });
+        return;
+      }
+      if (t.type === 'photos') {
+        tile.className += ' photos';
+        var note = el('span', 'sub', '사진을 불러오는 중');
+        px(note, Math.max(11, h * 0.1));
+        mid.appendChild(note);
+        tile.appendChild(mid);
+        startPhotos(t, tile, note);
+        return;
+      }
+      if (t.type === 'network') {
+        tile.className += ' stats';
+        var nrow = function (caption) {
+          var row = el('span', 'row');
+          var cap = el('span', 'cap', caption);
+          px(cap, Math.max(12, h * 0.14));
+          var val = el('b', null, '–');
+          cap.appendChild(val);
+          row.appendChild(cap);
+          mid.appendChild(row);
+          return val;
+        };
+        var dn = nrow('↓ 받기'), upv = nrow('↑ 보내기');
+        tile.appendChild(mid);
+        live.nets.push({ down: dn, up: upv });
+        return;
+      }
+      if (t.type === 'label') {
+        var licon = Kit.iconNode(document, t.icon, Math.round(h * 0.3));
+        if (licon) mid.appendChild(licon);
+        var ltext = el('span', 'label', t.label || '');
+        px(ltext, Math.max(14, h * 0.17));
+        ltext.style.whiteSpace = 'normal';
+        if (!licon) ltext.style.marginTop = '0';
+        mid.appendChild(ltext);
+        tile.appendChild(mid);
         return;
       }
       if (t.type === 'volume') {
@@ -476,8 +614,25 @@
           mid.appendChild(row);
           made[key] = val; made[key + 'Bar'] = fillBar;
         };
+        var addRowOld = addRow;
+        addRow = function (key, caption) {
+          addRowOld(key, caption);
+          made[key + 'Row'] = mid.lastChild;
+        };
         addRow('cpu', 'CPU');
         addRow('mem', '메모리');
+        addRow('bat', '배터리');
+        made.batRow.style.display = 'none';
+        // Three rows have to share the height two rows had.
+        made.fit = function (rowsShown) {
+          var k = rowsShown === 3 ? 0.72 : 1;
+          var caps = mid.querySelectorAll('.cap'), bars = mid.querySelectorAll('.bar'), rws = mid.querySelectorAll('.row');
+          for (var q = 0; q < caps.length; q++) {
+            px(caps[q], Math.max(11, h * 0.125 * k));
+            bars[q].style.height = Math.max(5, Math.round(h * 0.07 * k)) + 'px';
+            rws[q].style.marginTop = q === 0 ? '0' : (0.7 * k) + 'em';
+          }
+        };
         tile.appendChild(mid);
         live.stats.push(made);
         return;
@@ -541,7 +696,19 @@
 
       if (t.action === 'mic.toggle') live.mics.push({ tile: tile, sub: sub });
       if (t.action === 'volume.mute') live.mutes.push({ tile: tile, sub: sub });
-      if (!preview) onTap(tile, function () { pressTile(t, tile); });
+      if (t.action === 'system.keepAwake') live.awakes.push({ tile: tile, sub: sub });
+      if (t.action === 'audio.nextOutput') live.outs.push({ tile: tile, sub: sub });
+      if (preview) return;
+      if (t.hold) {
+        // Shutdown and the like: a plain tap only explains, a long press runs it.
+        onTap(tile, function () {
+          var before = sub.textContent;
+          sub.textContent = '길게 눌러 실행';
+          setTimeout(function () { if (sub.textContent === '길게 눌러 실행') sub.textContent = before; }, 1500);
+        }, function () { pressTile(t, tile); });
+      } else {
+        onTap(tile, function () { pressTile(t, tile); });
+      }
     }
     for (i = 0; i < page.tiles.length; i++) addTile(page.tiles[i]);
 

@@ -49,6 +49,8 @@ body {
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
 
 .now .title { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.photos { background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
+.tile.on .sub { opacity: 1; }
 .timer.done { background: #c23a3a !important; color: #fff !important; }
 .timer.done .big { color: #fff !important; }
 

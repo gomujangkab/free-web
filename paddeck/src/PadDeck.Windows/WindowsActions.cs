@@ -120,6 +120,17 @@ internal sealed class WindowsActions : ISystemActions
         SetMute(EDataFlow.Capture, ERole.Console, muted);
     }
 
+    public string? GetOutputDevice() => DefaultOutput()?.Name;
+
+    public void NextOutputDevice()
+    {
+        var devices = OutputDevices();
+        if (devices.Count < 2) throw new InvalidOperationException("바꿀 수 있는 다른 출력 장치가 없습니다.");
+        var current = DefaultOutput()?.Id;
+        var index = devices.FindIndex(d => d.Id == current);
+        SetDefaultOutput(devices[(index + 1) % devices.Count].Id);
+    }
+
     private readonly NowPlayingReader _nowPlaying = new();
     public NowPlaying? GetNowPlaying() => _nowPlaying.Read();
 
@@ -189,6 +200,104 @@ internal sealed class WindowsActions : ISystemActions
 
     // Returns only after the PC wakes up again, so it must not hold up the reply to the tablet.
     public void Sleep() => Task.Run(() => SetSuspendState(false, false, false));
+    public void Hibernate() => Task.Run(() => SetSuspendState(true, false, false));
+
+    // Windows' own shutdown tool, with a few seconds' notice so open programs can ask about unsaved work.
+    public void Shutdown(bool restart)
+    {
+        using var _ = Process.Start(new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "shutdown.exe"),
+            Arguments = (restart ? "/r" : "/s") + " /t 5",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+    }
+
+    // ----- keep awake -----
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint flags);
+
+    private System.Threading.Timer? _awakeTimer;
+    private readonly object _awakeLock = new();
+
+    public bool GetKeepAwake() { lock (_awakeLock) return _awakeTimer != null; }
+
+    public void SetKeepAwake(bool on)
+    {
+        lock (_awakeLock)
+        {
+            _awakeTimer?.Dispose();
+            // Each call restarts Windows' idle countdown for both the system and the display.
+            _awakeTimer = on
+                ? new System.Threading.Timer(_ => SetThreadExecutionState(0x1 /* system */ | 0x2 /* display */), null, 0, 30_000)
+                : null;
+        }
+    }
+
+    // ----- pictures -----
+
+    private readonly object _imageLock = new();
+    private readonly List<(string Key, byte[] Jpeg)> _imageCache = new();
+
+    /// <summary>Old tablets choke on camera-sized photos, so they get a smaller JPEG.</summary>
+    public byte[]? ShrinkImage(string path, int maxSide)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > PhotoStore.MaxBytes) return null;
+            if (info.Extension.Equals(".gif", StringComparison.OrdinalIgnoreCase)) return null; // keep animations
+            var key = path + "|" + info.LastWriteTimeUtc.Ticks + "|" + maxSide;
+            lock (_imageLock)
+            {
+                var hit = _imageCache.FindIndex(c => c.Key == key);
+                if (hit >= 0) return _imageCache[hit].Jpeg;
+            }
+
+            byte[] jpeg;
+            using (var source = Image.FromFile(path))
+            {
+                // Phones store the picture sideways and note the rotation separately.
+                const int orientationTag = 0x0112;
+                if (source.PropertyIdList.Contains(orientationTag))
+                {
+                    var flip = (source.GetPropertyItem(orientationTag)?.Value?[0] ?? 1) switch
+                    {
+                        2 => RotateFlipType.RotateNoneFlipX, 3 => RotateFlipType.Rotate180FlipNone,
+                        4 => RotateFlipType.Rotate180FlipX, 5 => RotateFlipType.Rotate90FlipX,
+                        6 => RotateFlipType.Rotate90FlipNone, 7 => RotateFlipType.Rotate270FlipX,
+                        8 => RotateFlipType.Rotate270FlipNone, _ => RotateFlipType.RotateNoneFlipNone,
+                    };
+                    if (flip != RotateFlipType.RotateNoneFlipNone) source.RotateFlip(flip);
+                }
+                var scale = Math.Min(1.0, (double)maxSide / Math.Max(source.Width, source.Height));
+                var width = Math.Max(1, (int)Math.Round(source.Width * scale));
+                var height = Math.Max(1, (int)Math.Round(source.Height * scale));
+                using var small = new Bitmap(width, height);
+                using (var g = Graphics.FromImage(small))
+                {
+                    g.Clear(Color.Black);
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(source, 0, 0, width, height);
+                }
+                using var buffer = new MemoryStream();
+                small.Save(buffer, System.Drawing.Imaging.ImageFormat.Jpeg);
+                jpeg = buffer.ToArray();
+            }
+            lock (_imageLock)
+            {
+                _imageCache.Add((key, jpeg));
+                if (_imageCache.Count > 6) _imageCache.RemoveAt(0);
+            }
+            return jpeg;
+        }
+        catch (Exception)
+        {
+            return null; // not a picture Windows can decode: send the file as it is
+        }
+    }
 
     public void ToggleDarkMode()
     {
@@ -221,6 +330,17 @@ internal sealed class WindowsActions : ISystemActions
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEM_POWER_STATUS
+    {
+        public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
+        public uint BatteryLifeTime, BatteryFullLifeTime;
+    }
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
+
     private readonly object _statsLock = new();
     private long _lastIdle, _lastTotal, _lastSampleAt;
     private int _cpu;
@@ -242,7 +362,15 @@ internal sealed class WindowsActions : ISystemActions
                 _lastTotal = total;
                 _lastSampleAt = now;
             }
-            return new SystemStats(_cpu, (int)mem.dwMemoryLoad);
+            int? battery = null;
+            bool? charging = null;
+            // Flag 128 = no battery (desktop PC); 255 = unknown.
+            if (GetSystemPowerStatus(out var power) && (power.BatteryFlag & 128) == 0 && power.BatteryLifePercent <= 100)
+            {
+                battery = power.BatteryLifePercent;
+                charging = power.ACLineStatus == 1;
+            }
+            return new SystemStats(_cpu, (int)mem.dwMemoryLoad, battery, charging);
         }
     }
 }

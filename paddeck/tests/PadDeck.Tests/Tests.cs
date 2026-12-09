@@ -40,6 +40,70 @@ sealed class RecordingActions : ISystemActions
     public NowPlaying? GetNowPlaying() { NowPlayingCalls++; return new("Song", "Artist", true); }
     public SystemStats? GetStats() => new(12, 34);
     public IReadOnlyList<AppEntry> ListApps() => new[] { new AppEntry("Calc", "calc.exe") };
+    public bool Awake;
+    public byte[]? Shrunk;
+    public void Shutdown(bool restart) => Log.Add(restart ? "restart" : "shutdown");
+    public void Hibernate() => Log.Add("hibernate");
+    public bool GetKeepAwake() => Awake;
+    public void SetKeepAwake(bool on) { Awake = on; Log.Add("awake:" + on); }
+    public string? GetOutputDevice() => "Speakers";
+    public void NextOutputDevice() => Log.Add("next-output");
+    public byte[]? ShrinkImage(string path, int maxSide) => Shrunk;
+}
+
+sealed class CannedWeather : HttpMessageHandler
+{
+    public int Calls;
+    public bool Offline;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Calls++;
+        if (Offline) throw new HttpRequestException("offline");
+        var json = request.RequestUri!.Host.StartsWith("geocoding")
+            ? """{"results":[{"id":1,"name":"부산광역시","latitude":35.10168,"longitude":129.03004,"country":"대한민국","admin1":"부산광역시"},{"id":2,"name":"부산","latitude":37.04,"longitude":128.06,"country":"대한민국","admin1":"충청북도","admin2":"충주시"}],"generationtime_ms":0.1}"""
+            : """{"latitude":37.55,"longitude":127.0,"current":{"time":"2026-12-09T14:00","interval":900,"temperature_2m":5.2,"weather_code":3},"daily":{"time":["2026-12-09"],"temperature_2m_max":[6.8],"temperature_2m_min":[-1.5]}}""";
+        return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
+    }
+}
+
+public class WeatherTests
+{
+    [Fact]
+    public async Task Reads_the_forecast_format()
+    {
+        var w = await new WeatherService(new CannedWeather()).Fetch(37.57, 126.98);
+        Assert.Equal(new WeatherNow(5, 7, -2, "흐림", "☁"), w);
+    }
+
+    [Fact]
+    public async Task Reads_the_place_search_format()
+    {
+        var places = await new WeatherService(new CannedWeather()).Search("부산");
+        Assert.Equal(2, places.Count);
+        Assert.Equal(new Place("부산광역시", "부산광역시, 대한민국", 35.10168, 129.03004), places[0]);
+    }
+
+    [Fact]
+    public async Task Get_never_waits_and_caches_the_answer()
+    {
+        var net = new CannedWeather();
+        var service = new WeatherService(net);
+        Assert.Null(service.Get(37.57, 126.98)); // first look: nothing yet, fetch started
+        WeatherNow? got = null;
+        for (var i = 0; i < 100 && got == null; i++) { await Task.Delay(20); got = service.Get(37.57, 126.98); }
+        Assert.Equal(5, got!.Temp);
+        service.Get(37.57, 126.98);
+        Assert.Equal(1, net.Calls);
+    }
+
+    [Fact]
+    public async Task Offline_gives_nothing_and_does_not_throw()
+    {
+        var service = new WeatherService(new CannedWeather { Offline = true });
+        service.Get(1, 2);
+        await Task.Delay(100);
+        Assert.Null(service.Get(1, 2));
+    }
 }
 
 public class KeyComboTests
@@ -131,6 +195,13 @@ public class ConfigTests
     [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"text"}]}]}""")]
     [InlineData("""{"pages":[{"name":"a","tiles":[{"type":"clock","color":"javascript:x"}]}]}""")]
     [InlineData("""{"pages":[{"name":"a","tiles":[{"type":"spaceship"}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"type":"weather"}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"type":"weather","lat":123,"lon":0}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"type":"photos"}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"macro"}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"macro","steps":[{"action":"macro"}]}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"macro","steps":[{"action":"hotkey","keys":"zz"}]}]}]}""")]
+    [InlineData("""{"pages":[{"name":"a","tiles":[{"action":"page"}]}]}""")]
     public void Bad_config_is_rejected(string json) =>
         Assert.Throws<JsonException>(() => ConfigStore.Parse(json));
 
@@ -170,7 +241,7 @@ public class ServerTests : IAsyncLifetime
         var config = new ConfigStore(Path.Combine(_dir, "config.json"));
         _devices = new DeviceStore(Path.Combine(_dir, "devices.json"));
         _pairing = new PairingManager();
-        _server = await PadServer.StartAsync(config, _devices, _pairing, _sys, port: 0);
+        _server = await PadServer.StartAsync(config, _devices, _pairing, _sys, port: 0, weatherHandler: _weather);
         _http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{_server.Port}") };
     }
 
@@ -178,6 +249,124 @@ public class ServerTests : IAsyncLifetime
     {
         _http.Dispose();
         await _server.DisposeAsync();
+    }
+
+    private readonly CannedWeather _weather = new();
+
+    private async Task Save(params TileConfig[] tiles)
+    {
+        var cfg = new PadConfig { Pages = { new PageConfig { Name = "a", Tiles = tiles.ToList() } } };
+        var res = await _http.SendAsync(AdminRequest(HttpMethod.Put, "/api/admin/config", cfg));
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Macro_runs_its_steps_in_order()
+    {
+        await Save(new TileConfig
+        {
+            Label = "m", Action = "macro", Steps = new()
+            {
+                new StepConfig { Action = "launch", Target = "notepad.exe", DelayMs = 30 },
+                new StepConfig { Action = "text", Text = "hi", DelayMs = 0 },
+                new StepConfig { Action = "hotkey", Keys = "ctrl+s", DelayMs = 0 },
+            },
+        });
+        await Pair();
+        var version = (await Layout()).Version;
+        (await _http.PostAsJsonAsync("/api/press", new { id = "p0t0", version })).EnsureSuccessStatusCode();
+        for (var i = 0; i < 100 && _sys.Log.Count < 3; i++) await Task.Delay(20);
+        Assert.Equal(new[] { "launch:notepad.exe", "text:hi", "keys:11,53" }, _sys.Log);
+    }
+
+    [Fact]
+    public async Task New_actions_reach_the_system()
+    {
+        await Save(
+            new TileConfig { Action = "system.shutdown", Hold = true }, new TileConfig { Action = "system.restart" },
+            new TileConfig { Action = "system.hibernate" }, new TileConfig { Action = "system.keepAwake" },
+            new TileConfig { Action = "audio.nextOutput" }, new TileConfig { Action = "page", Target = "a" });
+        await Pair();
+        var (version, layout) = await Layout();
+        JsonElement state = default;
+        for (var i = 0; i < 6; i++)
+        {
+            var res = await _http.PostAsJsonAsync("/api/press", new { id = "p0t" + i, version });
+            res.EnsureSuccessStatusCode();
+            state = await res.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        Assert.Equal(new[] { "shutdown", "restart", "hibernate", "awake:True", "next-output" }, _sys.Log);
+        Assert.True(state.GetProperty("keepAwake").GetBoolean());
+        Assert.Equal("Speakers", state.GetProperty("outputDevice").GetString());
+        var tiles = layout.GetProperty("pages")[0].GetProperty("tiles");
+        Assert.True(tiles[0].GetProperty("hold").GetBoolean());
+        Assert.Equal("a", tiles[5].GetProperty("page").GetString());
+    }
+
+    [Fact]
+    public async Task Widgets_get_their_data()
+    {
+        await Save(
+            new TileConfig { Type = "weather", City = "서울", Lat = 37.57, Lon = 126.98 },
+            new TileConfig { Type = "clock", TimeZone = "Asia/Seoul" },
+            new TileConfig { Type = "clock", TimeZone = "Not/AZone" },
+            new TileConfig { Type = "network" });
+        await Pair();
+        JsonElement state = default;
+        for (var i = 0; i < 100; i++)
+        {
+            state = await _http.GetFromJsonAsync<JsonElement>("/api/state");
+            if (state.GetProperty("weather").GetProperty("37.57,126.98").ValueKind == JsonValueKind.Object) break;
+            await Task.Delay(20);
+        }
+        Assert.Equal(5, state.GetProperty("weather").GetProperty("37.57,126.98").GetProperty("temp").GetInt32());
+        Assert.Equal(540, state.GetProperty("zones").GetProperty("Asia/Seoul").GetInt32());
+        Assert.False(state.GetProperty("zones").TryGetProperty("Not/AZone", out _));
+        Assert.True(state.GetProperty("net").GetProperty("down").GetInt64() >= 0);
+        var layout = (await Layout()).Layout;
+        Assert.Equal("37.57,126.98", layout.GetProperty("pages")[0].GetProperty("tiles")[0].GetProperty("place").GetString());
+        Assert.DoesNotContain("\"lat\"", layout.GetRawText());
+    }
+
+    [Fact]
+    public async Task Photos_come_only_from_the_chosen_folder_and_only_to_paired_devices()
+    {
+        var folder = Path.Combine(_dir, "pics");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "a.png"), new byte[] { 1, 2, 3 });
+        File.WriteAllBytes(Path.Combine(folder, "b.jpg"), new byte[] { 4, 5 });
+        File.WriteAllText(Path.Combine(folder, "secret.txt"), "not a picture");
+        File.WriteAllText(Path.Combine(_dir, "outside.png"), "outside the folder");
+        await Save(new TileConfig { Type = "photos", Folder = folder }, new TileConfig { Type = "clock" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync("/api/photo?id=p0t0&n=0")).StatusCode);
+        await Pair();
+        var first = await _http.GetAsync("/api/photo?id=p0t0&n=0");
+        Assert.Equal("image/png", first.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(new byte[] { 1, 2, 3 }, await first.Content.ReadAsByteArrayAsync());
+        Assert.Equal(new byte[] { 4, 5 }, await _http.GetByteArrayAsync("/api/photo?id=p0t0&n=1"));
+        Assert.Equal(new byte[] { 1, 2, 3 }, await _http.GetByteArrayAsync("/api/photo?id=p0t0&n=2")); // wraps around
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/photo?id=p0t1&n=0")).StatusCode); // not a photo tile
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/photo?id=p0t0&n=-1")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/photo?id=p0t0&n=..%2Foutside.png")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/photo?id=&n=0")).StatusCode);
+
+        _sys.Shrunk = new byte[] { 9 };
+        var small = await _http.GetAsync("/api/photo?id=p0t0&n=0");
+        Assert.Equal("image/jpeg", small.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(new byte[] { 9 }, await small.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task Place_search_is_for_the_editor_only()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.GetAsync("/api/admin/places?q=x")).StatusCode);
+        var res = await _http.SendAsync(AdminRequest(HttpMethod.Get, "/api/admin/places?q=" + Uri.EscapeDataString("부산")));
+        var places = await res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("부산광역시", places[0].GetProperty("name").GetString());
+        _weather.Offline = true;
+        res = await _http.SendAsync(AdminRequest(HttpMethod.Get, "/api/admin/places?q=x"));
+        Assert.Equal(HttpStatusCode.BadGateway, res.StatusCode);
     }
 
     private async Task Pair()

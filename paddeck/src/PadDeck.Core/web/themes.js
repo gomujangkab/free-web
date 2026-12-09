@@ -61,7 +61,7 @@
       '.tile{background:' + t.tile + ';border-radius:' + r + ';' + edge + shadow + '}',
       '.track,.bar{background:' + t.track + '}',
       '.fill,.bar i{background:' + t.accent + '}',
-      '.timer.running .big{color:' + t.accent + '}',
+      '.timer.running .big,.tile.on svg,.tile.on .sub{color:' + t.accent + ';fill:' + t.accent + '}',
       '.tab.on{background:' + t.tabOn + ';' + edge + '}',
       '.pair .digit,.pair .key{background:' + t.tile + ';border-radius:' + rs + ';' + edge + '}',
       '.tile.sel{box-shadow:0 0 0 3px ' + t.bg + ',0 0 0 6px ' + t.accent + '}'

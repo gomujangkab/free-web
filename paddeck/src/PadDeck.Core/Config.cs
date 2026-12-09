@@ -38,6 +38,31 @@ public sealed class TileConfig
     public string? Text { get; set; }
     /// <summary>For the timer widget.</summary>
     public int? Minutes { get; set; }
+    /// <summary>The tablet only runs this tile after a long press (for shutdown and the like).</summary>
+    public bool? Hold { get; set; }
+    /// <summary>For the macro action.</summary>
+    public List<StepConfig>? Steps { get; set; }
+    /// <summary>Weather widget: place name shown, and where it is.</summary>
+    public string? City { get; set; }
+    public double? Lat { get; set; }
+    public double? Lon { get; set; }
+    /// <summary>Clock widget: an IANA zone such as Asia/Seoul; empty = the PC's own time.</summary>
+    public string? TimeZone { get; set; }
+    public bool? Hour12 { get; set; }
+    /// <summary>Photo widget: folder on the PC and seconds per picture.</summary>
+    public string? Folder { get; set; }
+    public int? Seconds { get; set; }
+}
+
+public sealed class StepConfig
+{
+    public string? Action { get; set; }
+    public string? Target { get; set; }
+    public string? Args { get; set; }
+    public string? Keys { get; set; }
+    public string? Text { get; set; }
+    /// <summary>Pause after this step, in milliseconds.</summary>
+    public int? DelayMs { get; set; }
 }
 
 /// <summary>
@@ -57,7 +82,7 @@ public sealed partial class ConfigStore
     };
 
     public static readonly string[] Colors = { "blue", "green", "red", "amber", "purple", "teal", "pink" };
-    public static readonly string[] TileTypes = { "action", "clock", "volume", "nowPlaying", "stats", "timer" };
+    public static readonly string[] TileTypes = { "action", "clock", "volume", "nowPlaying", "stats", "timer", "weather", "photos", "network", "label" };
 
     private readonly object _lock = new();
     private PadConfig _current;
@@ -161,30 +186,69 @@ public sealed partial class ConfigStore
 
                 if (!TileTypes.Contains(t.Type)) throw new JsonException($"'{name}': 알 수 없는 종류 '{t.Type}'");
                 if (t.Type == "timer") t.Minutes = Math.Clamp(t.Minutes ?? 25, 1, 600);
+                if (t.TimeZone is { Length: > 64 }) throw new JsonException($"'{name}': 시간대 이름이 너무 깁니다");
+                if (t.Type == "weather")
+                {
+                    if (t.Lat is not (>= -90 and <= 90) || t.Lon is not (>= -180 and <= 180))
+                        throw new JsonException("날씨 위젯: 도시를 검색해서 골라 주세요");
+                    if (t.City is { Length: > 40 }) t.City = t.City[..40];
+                }
+                if (t.Type == "photos")
+                {
+                    if (string.IsNullOrWhiteSpace(t.Folder)) throw new JsonException("사진 위젯: 사진이 든 폴더를 지정하세요");
+                    if (t.Folder.Length > 400) throw new JsonException("사진 위젯: 폴더 경로가 너무 깁니다");
+                    t.Seconds = Math.Clamp(t.Seconds ?? 15, 5, 3600);
+                }
                 if (t.Type != "action") continue;
 
                 if (!ActionDispatcher.IsKnown(t.Action))
                     throw new JsonException($"'{name}': 알 수 없는 동작 '{t.Action}'");
-                switch (t.Action)
+                if (t.Action == "page")
                 {
-                    case "launch":
-                        if (string.IsNullOrWhiteSpace(t.Target)) throw new JsonException($"'{name}': 실행할 프로그램을 지정하세요");
-                        break;
-                    case "open":
-                        if (!IsWebUrl(t.Target)) throw new JsonException($"'{name}': http:// 또는 https:// 로 시작하는 주소를 넣으세요");
-                        break;
-                    case "hotkey":
-                        try { KeyCombo.Parse(t.Keys); }
-                        catch (FormatException ex) { throw new JsonException($"'{name}': {ex.Message}"); }
-                        break;
-                    case "text":
-                        if (string.IsNullOrEmpty(t.Text)) throw new JsonException($"'{name}': 입력할 글자를 넣으세요");
-                        if (t.Text.Length > 500) throw new JsonException($"'{name}': 입력할 글자는 500자까지입니다");
-                        break;
+                    if (string.IsNullOrWhiteSpace(t.Target)) throw new JsonException($"'{name}': 이동할 페이지를 고르세요");
                 }
+                else if (t.Action == "macro")
+                {
+                    if (t.Steps == null || t.Steps.Count == 0) throw new JsonException($"'{name}': 매크로에 단계를 하나 이상 넣으세요");
+                    if (t.Steps.Count > 12) throw new JsonException($"'{name}': 매크로 단계는 12개까지입니다");
+                    for (var i = 0; i < t.Steps.Count; i++)
+                    {
+                        var step = t.Steps[i];
+                        if (!ActionDispatcher.IsStepAction(step.Action))
+                            throw new JsonException($"'{name}' {i + 1}번째 단계: 쓸 수 없는 동작 '{step.Action}'");
+                        step.DelayMs = Math.Clamp(step.DelayMs ?? 150, 0, 10_000);
+                        CheckAction($"'{name}' {i + 1}번째 단계", step.Action!, step.Target, step.Keys, step.Text);
+                    }
+                }
+                else
+                {
+                    CheckAction($"'{name}'", t.Action!, t.Target, t.Keys, t.Text);
+                }
+                if (t.Action != "macro") t.Steps = null;
             }
         }
         return cfg;
+    }
+
+    private static void CheckAction(string name, string action, string? target, string? keys, string? text)
+    {
+        switch (action)
+        {
+            case "launch":
+                if (string.IsNullOrWhiteSpace(target)) throw new JsonException($"{name}: 실행할 프로그램을 지정하세요");
+                break;
+            case "open":
+                if (!IsWebUrl(target)) throw new JsonException($"{name}: http:// 또는 https:// 로 시작하는 주소를 넣으세요");
+                break;
+            case "hotkey":
+                try { KeyCombo.Parse(keys); }
+                catch (FormatException ex) { throw new JsonException($"{name}: {ex.Message}"); }
+                break;
+            case "text":
+                if (string.IsNullOrEmpty(text)) throw new JsonException($"{name}: 입력할 글자를 넣으세요");
+                if (text.Length > 500) throw new JsonException($"{name}: 입력할 글자는 500자까지입니다");
+                break;
+        }
     }
 
     private static bool IsWebUrl(string? s) =>
