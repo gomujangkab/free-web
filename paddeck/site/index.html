@@ -7,7 +7,11 @@
 <meta name="description" content="서랍 속 태블릿을 Windows PC의 터치 버튼판으로. 음악, 볼륨, 앱 실행, 단축키, 날씨와 시계까지. 태블릿에는 앱을 설치하지 않습니다.">
 <meta property="og:title" content="PadDeck — 오래된 태블릿을 PC 버튼판으로">
 <meta property="og:description" content="서랍 속 태블릿을 Windows PC의 터치 버튼판으로. 태블릿에는 앱을 설치하지 않습니다.">
-<meta property="og:image" content="img/pad-slate.jpg">
+<meta property="og:image" content="https://paddeck.darimoa.com/img/pad-slate.jpg">
+<meta property="og:url" content="https://paddeck.darimoa.com/">
+<link rel="canonical" href="https://paddeck.darimoa.com/">
+<link rel="alternate" hreflang="ko" href="https://paddeck.darimoa.com/">
+<link rel="alternate" hreflang="en" href="https://paddeck.darimoa.com/en/">
 <style>
 @font-face { font-family: "Plex KR"; src: url(fonts/pd-plex.woff) format("woff"); font-weight: normal; font-display: swap; }
 @font-face { font-family: "Plex KR"; src: url(fonts/pd-plex.woff) format("woff"); font-weight: bold; font-display: swap; }
@@ -101,6 +105,12 @@ details p { color: var(--dim); margin: 12px 0 0; max-width: 760px; }
 .final { text-align: center; background: radial-gradient(70% 90% at 50% 100%, #1b2740 0%, rgba(11,14,19,0) 70%); }
 .req { display: inline-flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
 .req span { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--dim); }
+
+/* download */
+.get { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 40px; text-align: left; }
+.get .step { padding: 22px; } .get .step h3 { font-size: 17px; } .get .step p { font-size: 14.5px; }
+@media (max-width: 900px) { .get { grid-template-columns: 1fr 1fr; } } @media (max-width: 560px) { .get { grid-template-columns: 1fr; } }
+.soon { color: var(--dim); font-size: 14px; margin-top: 14px; }
 footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--dim); font-size: 13.5px; }
 footer p { margin: 0 0 6px; }
 </style>
@@ -214,9 +224,17 @@ footer p { margin: 0 0 6px; }
 
 <section class="final" id="buy">
   <div class="wrap">
+    <div class="kicker">받기</div>
     <h2>오래된 태블릿에게 두 번째 직업을</h2>
-    <p class="lead" style="margin-inline:auto">파일 하나를 받아 실행하면 됩니다.</p>
+    <p class="lead" style="margin-inline:auto">파일 하나를 받아 실행하면 됩니다. 설치 과정이 없습니다.</p>
     <div class="cta" style="margin-top:28px"><a class="btn" data-buy href="#buy">PadDeck 받기</a></div>
+    <p class="soon" id="soon">다운로드 링크를 준비하고 있습니다.</p>
+    <div class="get">
+      <div class="step"><div class="n">1</div><h3>파일 받기</h3><p>위 버튼으로 PadDeck zip 파일을 받습니다.</p></div>
+      <div class="step"><div class="n">2</div><h3>압축 풀고 실행</h3><p>압축을 풀고 PadDeck.exe를 실행합니다. 원하는 폴더에 두면 됩니다.</p></div>
+      <div class="step"><div class="n">3</div><h3>Windows 확인 창</h3><p>"Windows의 PC 보호" 창이 뜨면 "추가 정보" → "실행"을 누릅니다. 방화벽 창에서는 "개인 네트워크"를 허용합니다.</p></div>
+      <div class="step"><div class="n">4</div><h3>태블릿 연결</h3><p>창에 나온 주소를 태블릿 브라우저에서 열고 6자리 코드를 입력합니다.</p></div>
+    </div>
     <div class="req"><span>Windows 10 · 11 (64비트)</span><span>같은 와이파이의 태블릿 또는 휴대폰</span><span>태블릿 앱 설치 없음</span></div>
   </div>
 </section>
@@ -231,7 +249,7 @@ footer p { margin: 0 0 6px; }
 <script>
 // Where the buttons lead: put the store or download address here.
 var BUY_URL = '';
-if (BUY_URL) document.querySelectorAll('[data-buy]').forEach(function (a) { a.href = BUY_URL; });
+if (BUY_URL) { document.querySelectorAll('[data-buy]').forEach(function (a) { a.href = BUY_URL; }); document.getElementById('soon').style.display = 'none'; }
 
 var THEMES = [
   ['glass', '글래스', '#6b4bc0'], ['slate', '슬레이트', '#222a35'], ['terminal', '초록 터미널', '#46ff7c'], ['neon', '80년대 네온', '#ff3df2'],

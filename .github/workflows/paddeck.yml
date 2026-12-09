@@ -40,3 +40,9 @@ jobs:
           name: PadDeck-windows-x64
           path: paddeck/publish/PadDeck.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: status-window-pictures
+          path: ${{ runner.temp }}/statuswindow-*.png
+          if-no-files-found: warn

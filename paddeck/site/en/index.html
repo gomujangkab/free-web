@@ -7,7 +7,11 @@
 <meta name="description" content="Turn the tablet in your drawer into a touch button pad for your Windows PC: music, volume, apps, shortcuts, weather and a clock. Nothing to install on the tablet.">
 <meta property="og:title" content="PadDeck — turn an old tablet into a button pad for your PC">
 <meta property="og:description" content="Turn the tablet in your drawer into a touch button pad for your Windows PC. Nothing to install on the tablet.">
-<meta property="og:image" content="img/pad-slate.jpg">
+<meta property="og:image" content="https://paddeck.darimoa.com/en/img/pad-slate.jpg">
+<meta property="og:url" content="https://paddeck.darimoa.com/en/">
+<link rel="canonical" href="https://paddeck.darimoa.com/en/">
+<link rel="alternate" hreflang="ko" href="https://paddeck.darimoa.com/">
+<link rel="alternate" hreflang="en" href="https://paddeck.darimoa.com/en/">
 <style>
 @font-face { font-family: "Plex KR"; src: url(../fonts/pd-plex.woff) format("woff"); font-weight: normal; font-display: swap; }
 @font-face { font-family: "Plex KR"; src: url(../fonts/pd-plex.woff) format("woff"); font-weight: bold; font-display: swap; }
@@ -101,6 +105,12 @@ details p { color: var(--dim); margin: 12px 0 0; max-width: 760px; }
 .final { text-align: center; background: radial-gradient(70% 90% at 50% 100%, #1b2740 0%, rgba(11,14,19,0) 70%); }
 .req { display: inline-flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
 .req span { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--dim); }
+
+/* download */
+.get { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 40px; text-align: left; }
+.get .step { padding: 22px; } .get .step h3 { font-size: 17px; } .get .step p { font-size: 14.5px; }
+@media (max-width: 900px) { .get { grid-template-columns: 1fr 1fr; } } @media (max-width: 560px) { .get { grid-template-columns: 1fr; } }
+.soon { color: var(--dim); font-size: 14px; margin-top: 14px; }
 footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--dim); font-size: 13.5px; }
 footer p { margin: 0 0 6px; }
 </style>
@@ -214,9 +224,17 @@ footer p { margin: 0 0 6px; }
 
 <section class="final" id="buy">
   <div class="wrap">
+    <div class="kicker">Download</div>
     <h2>Give your old tablet a second job</h2>
-    <p class="lead" style="margin-inline:auto">Download one file and run it.</p>
+    <p class="lead" style="margin-inline:auto">Download one file and run it. There is no installer.</p>
     <div class="cta" style="margin-top:28px"><a class="btn" data-buy href="#buy">Get PadDeck</a></div>
+    <p class="soon" id="soon">The download link is coming soon.</p>
+    <div class="get">
+      <div class="step"><div class="n">1</div><h3>Download</h3><p>Use the button above to get the PadDeck zip file.</p></div>
+      <div class="step"><div class="n">2</div><h3>Unzip and run</h3><p>Unzip it and start PadDeck.exe. Keep it in any folder you like.</p></div>
+      <div class="step"><div class="n">3</div><h3>Windows prompts</h3><p>If "Windows protected your PC" appears, choose "More info" and then "Run anyway". When the firewall asks, allow private networks.</p></div>
+      <div class="step"><div class="n">4</div><h3>Connect the tablet</h3><p>Open the address shown in the window in the tablet browser and enter the 6-digit code.</p></div>
+    </div>
     <div class="req"><span>Windows 10 · 11 (64-bit)</span><span>A tablet or phone on the same Wi-Fi</span><span>No tablet app to install</span></div>
   </div>
 </section>
@@ -231,7 +249,7 @@ footer p { margin: 0 0 6px; }
 <script>
 // Where the buttons lead: put the store or download address here.
 var BUY_URL = '';
-if (BUY_URL) document.querySelectorAll('[data-buy]').forEach(function (a) { a.href = BUY_URL; });
+if (BUY_URL) { document.querySelectorAll('[data-buy]').forEach(function (a) { a.href = BUY_URL; }); document.getElementById('soon').style.display = 'none'; }
 
 var THEMES = [
   ['glass', 'Glass', '#6b4bc0'], ['slate', 'Slate', '#222a35'], ['terminal', 'Green terminal', '#46ff7c'], ['neon', '80s neon', '#ff3df2'],

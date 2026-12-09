@@ -92,7 +92,7 @@ internal static class Program
             {
                 Lang.Forced = lang;
                 using var window = new StatusForm(config, new DeviceStore(Path.Combine(dir, "devices.json")), new PairingManager(), 8765, () => { });
-                lines.Add($"statusWindow[{lang}]=" + window.LayoutReport(out var fits));
+                lines.Add($"statusWindow[{lang}]=" + window.LayoutReport(out var fits, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(reportPath))!, $"statuswindow-{lang}.png")));
                 ok &= fits;
             }
             Lang.Forced = null;
