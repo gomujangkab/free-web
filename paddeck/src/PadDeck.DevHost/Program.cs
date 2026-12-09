@@ -33,7 +33,7 @@ sealed class FakeActions : ISystemActions
     public void DisplayOff() => Console.WriteLine("ACTION display-off");
     public void Sleep() => Console.WriteLine("ACTION sleep");
     public void ToggleDarkMode() => Console.WriteLine("ACTION dark-mode");
-    public NowPlaying? GetNowPlaying() => new("밤편지", "아이유", true);
+    public NowPlaying? GetNowPlaying() => Lang.Current == "en" ? new("Night Drive", "The Lanterns", true) : new("밤편지", "아이유", true);
     public SystemStats? GetStats() => new(23 + DateTime.Now.Second % 7, 61, 82, true);
     private bool _awake;
     private int _device;

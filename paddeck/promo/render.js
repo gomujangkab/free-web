@@ -1,5 +1,5 @@
 // Renders promo/storyboard.html to video frame by frame, so the result does not depend on machine speed.
-//   node render.js <out.mp4> <width> <height>
+//   node render.js <out.mp4> <width> <height> [en]
 // Needs Playwright (Chromium) and ffmpeg on the PATH.
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -14,7 +14,7 @@ const FPS = 30, SECONDS = 23;
   const frames = fs.mkdtempSync(path.join(os.tmpdir(), 'paddeck-promo-'));
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height } });
-  await page.goto('file://' + path.join(__dirname, 'storyboard.html'));
+  await page.goto('file://' + path.join(__dirname, 'storyboard.html') + (process.argv[5] === 'en' ? '?lang=en' : ''));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForLoadState('networkidle');
   for (let f = 0; f < FPS * SECONDS; f++) {

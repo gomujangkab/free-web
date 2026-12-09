@@ -107,3 +107,4 @@ dotnet run --project src/PadDeck.DevHost # 가짜 동작으로 서버만 실행 
 - `site/index.html` — 소개 페이지(정적 파일, 그대로 어느 호스팅에나 올릴 수 있음). 구매·다운로드 주소는 파일 아래쪽 `BUY_URL`에 넣습니다.
 - `site/paddeck-promo-vertical.mp4`(릴스·쇼츠용 1080×1920), `site/paddeck-promo-wide.mp4`(1920×1080) — 23초, 소리 없음.
 - 영상은 `promo/storyboard.html`을 고친 뒤 `node promo/render.js <출력.mp4> <가로> <세로>`로 다시 만듭니다(Playwright, ffmpeg 필요).
+- 영문판: `site/en/index.html`(영문 화면 캡처는 `site/en/img/`), `site/paddeck-promo-vertical-en.mp4`, `site/paddeck-promo-wide-en.mp4`. 영문 영상은 명령 끝에 `en`을 붙여 만듭니다: `node promo/render.js <출력.mp4> <가로> <세로> en`. 영문 페이지의 `BUY_URL`은 따로 넣습니다.
