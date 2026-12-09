@@ -108,3 +108,5 @@ dotnet run --project src/PadDeck.DevHost # 가짜 동작으로 서버만 실행 
 - `site/paddeck-promo-vertical.mp4`(릴스·쇼츠용 1080×1920), `site/paddeck-promo-wide.mp4`(1920×1080) — 23초, 소리 없음.
 - 영상은 `promo/storyboard.html`을 고친 뒤 `node promo/render.js <출력.mp4> <가로> <세로>`로 다시 만듭니다(Playwright, ffmpeg 필요).
 - 영문판: `site/en/index.html`(영문 화면 캡처는 `site/en/img/`), `site/paddeck-promo-vertical-en.mp4`, `site/paddeck-promo-wide-en.mp4`. 영문 영상은 명령 끝에 `en`을 붙여 만듭니다: `node promo/render.js <출력.mp4> <가로> <세로> en`. 영문 페이지의 `BUY_URL`은 따로 넣습니다.
+
+- 배포(2026-12-09): Cloudflare Pages 프로젝트 `paddeck`(운영 브랜치 `main`), 주소 https://paddeck.darimoa.com (기본 주소 paddeck.pages.dev). 다시 올릴 때는 저장소 루트에서 `npx wrangler pages deploy paddeck/site --project-name paddeck --branch main`. darimoa.com 제품 목록(Windows 프로그램)에도 '공개 준비 중'으로 실려 있습니다 — `BUY_URL`을 넣어 다운로드를 열면 `Projects/DariMoa_Site_Draft/src/content.mjs`의 PadDeck 항목 상태(`soon` → `live`)와 '다운로드는 준비 중' 문구도 같이 고칩니다.
