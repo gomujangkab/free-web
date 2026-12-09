@@ -48,6 +48,17 @@
     ['마이크', { label: '마이크', icon: 'mic', action: 'mic.toggle' }],
     ['프로그램 열기', { label: '메모장', icon: 'app', action: 'launch', target: 'notepad.exe' }],
     ['웹 주소 열기', { label: '웹사이트', icon: 'link', action: 'open', target: 'https://www.google.com' }],
+    ['웹: 유튜브', { label: '유튜브', icon: 'video', action: 'open', target: 'https://www.youtube.com', color: 'red' }],
+    ['웹: 넷플릭스', { label: '넷플릭스', icon: 'video', action: 'open', target: 'https://www.netflix.com', color: 'red' }],
+    ['웹: 티빙', { label: '티빙', icon: 'video', action: 'open', target: 'https://www.tving.com', color: 'pink' }],
+    ['웹: 쿠팡플레이', { label: '쿠팡플레이', icon: 'video', action: 'open', target: 'https://www.coupangplay.com', color: 'blue' }],
+    ['웹: 디즈니+', { label: '디즈니+', icon: 'video', action: 'open', target: 'https://www.disneyplus.com', color: 'purple' }],
+    ['웹: 유튜브 뮤직', { label: '유튜브 뮤직', icon: 'play', action: 'open', target: 'https://music.youtube.com', color: 'red' }],
+    ['웹: 네이버', { label: '네이버', icon: 'link', action: 'open', target: 'https://www.naver.com', color: 'green' }],
+    ['영상: 재생 / 멈춤 (스페이스)', { label: '재생 / 멈춤', icon: 'play', action: 'hotkey', keys: 'space' }],
+    ['영상: 전체 화면 (F)', { label: '영상 전체 화면', icon: 'monitor', action: 'hotkey', keys: 'f' }],
+    ['영상: 10초 뒤로 (←)', { label: '뒤로', icon: 'prev', action: 'hotkey', keys: 'left' }],
+    ['영상: 10초 앞으로 (→)', { label: '앞으로', icon: 'next', action: 'hotkey', keys: 'right' }],
     ['단축키: 화면 캡처', { label: '화면 캡처', icon: 'camera', action: 'hotkey', keys: 'win+shift+s' }],
     ['단축키: 복사', { label: '복사', icon: 'copy', action: 'hotkey', keys: 'ctrl+c' }],
     ['단축키: 붙여넣기', { label: '붙여넣기', icon: 'paste', action: 'hotkey', keys: 'ctrl+v' }],
@@ -154,6 +165,7 @@
       cfg.theme === 'dark' || !Kit.THEMES[cfg.theme] ? 'slate' : cfg.theme);
     options($('columns'), [2, 3, 4, 5, 6, 7, 8].map((n) => [String(n), n + '칸']), String(cfg.columns));
     $('rounded').checked = cfg.rounded !== false;
+    $('fullscreen').checked = cfg.fullscreen !== false;
   }
 
   function renderTabs() {
@@ -174,6 +186,7 @@
     renderPanel(); changed();
   };
   $('rounded').onchange = (e) => { cfg.rounded = e.target.checked; changed(); };
+  $('fullscreen').onchange = (e) => { cfg.fullscreen = e.target.checked; changed(); };
   $('shape').onchange = (e) => { $('frame-wrap').className = 'shape-' + e.target.value; };
 
   $('page-add').onclick = () => {

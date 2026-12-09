@@ -258,6 +258,7 @@ public sealed class PadServer : IAsyncDisposable
                 version = config.Version,
                 theme = cfg.Theme,
                 rounded = cfg.Rounded,
+                fullscreen = cfg.Fullscreen,
                 columns = cfg.Columns,
                 pages = cfg.Pages.Select((p, pi) => new
                 {

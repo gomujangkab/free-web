@@ -195,6 +195,23 @@
 
   // ---------- pad screen ----------
 
+  // Browsers only allow full screen from inside a touch, so ask on each touch until it sticks.
+  // Old iPads have no such call; there the page goes full screen when opened from the home screen.
+  function wantFullscreen() {
+    if (preview || !layout || layout.fullscreen === false) return;
+    if (window.navigator.standalone) return;
+    var d = document, e = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen) return;
+    var ask = e.requestFullscreen || e.webkitRequestFullscreen || e.webkitRequestFullScreen;
+    if (!ask) return;
+    try {
+      var p = ask.call(e);
+      if (p && p['catch']) p['catch'](function () {});
+    } catch (err) {}
+  }
+  document.addEventListener('touchend', wantFullscreen, false);
+  document.addEventListener('click', wantFullscreen, false);
+
   function adopt(data) {
     layout = data;
     if (pageIndex >= layout.pages.length) pageIndex = layout.pages.length - 1;

@@ -10,6 +10,8 @@ public sealed class PadConfig
     public int Port { get; set; } = 7420;
     public string Theme { get; set; } = "slate";
     public bool Rounded { get; set; } = true;
+    /// <summary>Ask the tablet browser to hide its bars on the first touch, where it can.</summary>
+    public bool Fullscreen { get; set; } = true;
     public int Columns { get; set; } = 4;
     public List<PageConfig> Pages { get; set; } = new();
 }

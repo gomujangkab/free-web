@@ -595,4 +595,11 @@ public class ServerTests : IAsyncLifetime
         _devices.Clear();
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync("/api/state")).StatusCode);
     }
+
+    [Fact]
+    public void Fullscreen_is_on_by_default_and_can_be_turned_off()
+    {
+        Assert.True(ConfigStore.Parse("{\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Fullscreen);
+        Assert.False(ConfigStore.Parse("{\"fullscreen\":false,\"pages\":[{\"name\":\"a\",\"tiles\":[]}]}").Fullscreen);
+    }
 }
