@@ -280,25 +280,80 @@ public sealed partial class ConfigStore
     private static bool IsWebUrl(string? s) =>
         Uri.TryCreate(s, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
 
+    /// <summary>Bumped when <see cref="Relabel"/> learns more names, so configs it already went through get the rest.</summary>
+    private const string NamesRevision = ":2";
+
+    private static string NamesMark(string language) => language + NamesRevision;
+
+    /// <summary>Names PadDeck itself gave to pages and buttons, Korean to English and back.</summary>
+    private static readonly Lazy<(Dictionary<string, string> ToEnglish, Dictionary<string, string> ToKorean)> GivenNames = new(() =>
+    {
+        var toEnglish = new Dictionary<string, string>();
+        var toKorean = new Dictionary<string, string>();
+
+        // What the editor's "add a button" list names a new button, with the English from the editor's own table.
+        var unclear = new HashSet<string>();
+        var english = new Dictionary<string, string>();
+        foreach (Match m in EnglishPair().Matches(WebText("i18n.js")))
+            english[m.Groups[1].Value.Replace("\\'", "'")] = m.Groups[2].Value.Replace("\\'", "'");
+        var added = AddedLabel().Matches(WebText("edit.js")).Select(m => m.Groups[1].Value).Append("새 페이지");
+        foreach (var ko in added.Distinct())
+        {
+            if (!english.TryGetValue(ko, out var en) || en == ko) continue;
+            toEnglish[ko] = en;
+            // Two Korean names with one English text: going back, leave that one as it is.
+            if (!toKorean.TryAdd(en, ko)) unclear.Add(en);
+        }
+        foreach (var en in unclear) toKorean.Remove(en);
+
+        // Names from starting layouts of earlier builds, then today's, which have the last word.
+        foreach (var (ko, en) in new[] { ("앱", "Apps"), ("계산기", "Calculator"), ("설정", "Settings") })
+        {
+            toEnglish[ko] = en;
+            toKorean[en] = ko;
+        }
+        PadConfig korean = Defaults("ko"), englishLayout = Defaults("en");
+        for (var p = 0; p < korean.Pages.Count; p++)
+        {
+            toEnglish[korean.Pages[p].Name] = englishLayout.Pages[p].Name;
+            toKorean[englishLayout.Pages[p].Name] = korean.Pages[p].Name;
+            for (var t = 0; t < korean.Pages[p].Tiles.Count; t++)
+            {
+                if (korean.Pages[p].Tiles[t].Label is not { } ko) continue;
+                var en = englishLayout.Pages[p].Tiles[t].Label!;
+                toEnglish[ko] = en;
+                toKorean[en] = ko;
+            }
+        }
+        return (toEnglish, toKorean);
+    });
+
+    [GeneratedRegex(@"'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)'")]
+    private static partial Regex EnglishPair();
+
+    [GeneratedRegex(@"label: T\('([^']*)'\)")]
+    private static partial Regex AddedLabel();
+
+    private static string WebText(string name)
+    {
+        using var stream = typeof(ConfigStore).Assembly.GetManifestResourceStream("web/" + name);
+        if (stream == null) return "";
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
     /// <summary>
-    /// Puts the names that came with the starting layout into the language now in use, when they are
-    /// still in the other one: the page names, the labels of its buttons, and the page a "go to page"
-    /// button points at. Names the user typed are left alone, and so is everything once it has been done
-    /// for this language (<see cref="PadConfig.NamesIn"/>).
+    /// Puts the names PadDeck itself gave into the language now in use, when they are still in the other
+    /// one: the pages and buttons of the starting layout, buttons added from the editor's list, and the
+    /// page a "go to page" button points at. Names the user typed are left alone, and so is everything
+    /// once it has been done for this language (<see cref="PadConfig.NamesIn"/>).
     /// </summary>
     /// <returns>True when the config was changed.</returns>
     public static bool Relabel(PadConfig cfg)
     {
         var lang = Lang.For(cfg.Language);
-        if (cfg.NamesIn == lang) return false;
-        PadConfig from = Defaults(lang == "en" ? "ko" : "en"), to = Defaults(lang);
-        var names = new Dictionary<string, string>();
-        for (var p = 0; p < from.Pages.Count; p++)
-        {
-            names[from.Pages[p].Name] = to.Pages[p].Name;
-            for (var t = 0; t < from.Pages[p].Tiles.Count; t++)
-                if (from.Pages[p].Tiles[t].Label is { } label) names[label] = to.Pages[p].Tiles[t].Label!;
-        }
+        if (cfg.NamesIn == NamesMark(lang)) return false;
+        var names = lang == "en" ? GivenNames.Value.ToEnglish : GivenNames.Value.ToKorean;
 
         foreach (var page in cfg.Pages)
         {
@@ -309,7 +364,7 @@ public sealed partial class ConfigStore
         }
         foreach (var tile in cfg.Pages.SelectMany(page => page.Tiles))
             if (tile.Label != null && names.TryGetValue(tile.Label, out var label)) tile.Label = label;
-        cfg.NamesIn = lang;
+        cfg.NamesIn = NamesMark(lang);
         return true;
     }
 
@@ -320,7 +375,7 @@ public sealed partial class ConfigStore
 
     private static PadConfig Build(string language, Func<string, string, string> L) => new()
     {
-        NamesIn = language,
+        NamesIn = NamesMark(language),
         Pages =
         {
             new PageConfig

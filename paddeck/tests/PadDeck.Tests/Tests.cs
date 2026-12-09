@@ -231,17 +231,31 @@ public class ConfigTests
             old.NamesIn = null;
             old.Pages[0].Tiles.Add(new TileConfig { Label = "작업", Icon = "folder", Action = "page", Target = "작업" });
             old.Pages[1].Tiles.Add(new TileConfig { Label = "내 버튼", Action = "hotkey", Keys = "ctrl+s" });
+            // A page from the first build's layout, with buttons added from the editor's list.
+            old.Pages.Add(new PageConfig
+            {
+                Name = "앱",
+                Tiles =
+                {
+                    new() { Label = "계산기", Action = "launch", Target = "calc.exe" },
+                    new() { Label = "유튜브", Action = "open", Target = "https://www.youtube.com" },
+                    new() { Label = "작업 관리자", Action = "hotkey", Keys = "ctrl+shift+esc" },
+                    new() { Label = "새 버튼", Action = "media.playPause" },
+                },
+            });
             File.WriteAllText(path, JsonSerializer.Serialize(old, ConfigStore.Json));
 
             Lang.Forced = null; // let the setting in the file decide
             var store = new ConfigStore(path);
             var cfg = store.Current;
-            Assert.Equal(new[] { "Home", "Work" }, cfg.Pages.Select(p => p.Name));
+            Assert.Equal(new[] { "Home", "Work" }, cfg.Pages.Take(2).Select(p => p.Name));
             Assert.Equal("Volume", cfg.Pages[0].Tiles[1].Label);
             Assert.Equal("Work", cfg.Pages[0].Tiles[^1].Target);
             Assert.Equal("Work", cfg.Pages[0].Tiles[^1].Label);
             Assert.Equal("내 버튼", cfg.Pages[1].Tiles[^1].Label);
-            Assert.Equal("en", cfg.NamesIn);
+            Assert.Equal("Apps", cfg.Pages[2].Name);
+            Assert.Equal(new[] { "Calculator", "YouTube", "Task Manager", "New button" }, cfg.Pages[2].Tiles.Select(t => t.Label));
+            Assert.Equal("en:2", cfg.NamesIn);
             Assert.Equal("Home", ConfigStore.Parse(File.ReadAllText(path)).Pages[0].Name);
 
             // Done once: a Korean name typed afterwards is the user's and stays.
@@ -254,14 +268,23 @@ public class ConfigTests
             cfg.Pages[0].Name = "Home";
             cfg.Language = "ko";
             store.Save(cfg);
-            Assert.Equal(new[] { "홈", "작업" }, store.Current.Pages.Select(p => p.Name));
+            Assert.Equal(new[] { "홈", "작업", "앱" }, store.Current.Pages.Select(p => p.Name));
+            Assert.Equal(new[] { "계산기", "유튜브", "작업 관리자", "새 버튼" }, store.Current.Pages[2].Tiles.Select(t => t.Label));
             Assert.Equal("작업", store.Current.Pages[0].Tiles[^1].Target);
             Assert.Equal("내 버튼", store.Current.Pages[1].Tiles[^1].Label);
 
             // A new config is English, whatever language Windows is shown in.
             var fresh = new ConfigStore(Path.Combine(dir, "new.json"));
             Assert.Equal("Home", fresh.Current.Pages[0].Name);
-            Assert.Equal("en", fresh.Current.NamesIn);
+            Assert.Equal("en:2", fresh.Current.NamesIn);
+
+            // A config the previous build already went through gets the names that build did not know.
+            var seen = ConfigStore.Defaults("en");
+            seen.NamesIn = "en";
+            seen.Pages[0].Tiles.Add(new TileConfig { Label = "넷플릭스", Action = "open", Target = "https://www.netflix.com" });
+            Assert.True(ConfigStore.Relabel(seen));
+            Assert.Equal("Netflix", seen.Pages[0].Tiles[^1].Label);
+            Assert.False(ConfigStore.Relabel(seen));
         }
         finally { Lang.Forced = "ko"; }
     }
