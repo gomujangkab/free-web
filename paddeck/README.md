@@ -134,11 +134,21 @@ node tools/license.mjs check <키>           # 키 내용과 서명 확인
 켜는 순서 (전부 Philip 확인 뒤):
 
 1. ~~가격을 정한다.~~ ✅ 2026-12-09: 7.99, 한 번 결제 (통화 확인 전).
-2. Stripe에서 PadDeck Pro 상품과 Payment Link를 만든다. ✅ 2026-12-09 **시험 모드(sandbox)만**: darimoa 계정, 7.99 USD 일회성, `plink_1Ukqz5QdPAOXUKfI01iSVyVX`, https://buy.stripe.com/test_9B63cxb8W29y2XB9wKc7u00 . 실제 모드 상품과 링크는 아직 없다(시험 결제 확인 뒤 같은 설정으로 만든다). 결제 후 이동 주소: `https://paddeck.darimoa.com/thanks?session_id={CHECKOUT_SESSION_ID}`
+2. Stripe에서 PadDeck Pro 상품과 Payment Link를 만든다. ✅ 2026-12-09 **시험 모드(sandbox)만**: darimoa 계정, 7.99 USD 일회성, `plink_1Ukqz5QdPAOXUKfI01iSVyVX`, https://buy.stripe.com/test_9B63cxb8W29y2XB9wKc7u00 . 실제 모드: 2026-12-10에 상품 PadDeck Pro(`prod_Vmcg0Ou0ip9bR0`, 7.99 USD 일회성)를 만들었다. 같은 날 결제 링크도 만들었다(Philip 결정: Managed Payments 켬 — Stripe가 세금 신고·분쟁·고객 지원을 맡고 거래마다 3.5% 추가, 결제 화면에 "Sold through Link" 표시): `plink_1Ul5tYQdPAOXUKfI3nyLzPkl`, https://buy.stripe.com/3cI4gB3Gu8xW8hV6kyc7u01 , 상품 분류 "Downloadable Software - personal use"(`txcd_10202000`), 세금 자동 징수, 가격에 세금 미포함. 실제 결제는 아직 한 번도 하지 않았고, Managed Payments 아래에서 `/thanks`와 웹훅이 그대로 동작하는지 확인 전이다. 사이트에는 아직 이 링크를 걸지 않았다. 결제 후 이동 주소: `https://paddeck.darimoa.com/thanks?session_id={CHECKOUT_SESSION_ID}`
 3. ✅ 2026-12-09 (시험 모드 값, Philip이 입력) Cloudflare Pages `paddeck` 프로젝트에 값 세 개를 넣는다: `STRIPE_SECRET_KEY`(비밀, Checkout Sessions 읽기 전용 제한 키 권장), `STRIPE_PAYMENT_LINK`(`plink_...`), `LICENSE_PRIVATE_KEY`(비밀, `~/.paddeck-license/private.pem` 내용).
 4. ✅ 2026-12-09 배포함. `/thanks`가 응답하고, 없는 결제 번호에 404(Stripe가 키를 받아들임)를 돌려주는 것까지 확인. 시험 결제는 아직. 배포는 `functions/`가 보이도록 **`paddeck` 폴더에서** 한다: `npx wrangler pages deploy site --project-name paddeck --branch main`
-5. ✅ 2026-12-09 시험 결제 확인(Philip이 결제): 결제 후 `/thanks`가 200과 `test` 키를 냈고, 그 키는 `tools/license.mjs check`에서 우리 서명으로 확인됐다. **남은 것: 실제 모드로 바꾸기** — 실제 모드 상품·Payment Link를 만들고 `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK`를 실제 값으로 바꾼 뒤 다시 배포. 원래 항목: Stripe 시험 모드로 한 번 결제해 `test` 키가 나오는지 본 뒤, 실제 키로 바꾼다.
+5. ✅ 2026-12-09 시험 결제 확인(Philip이 결제): 결제 후 `/thanks`가 200과 `test` 키를 냈고, 그 키는 `tools/license.mjs check`에서 우리 서명으로 확인됐다. **실제 모드로 바꿈 ✅ 2026-12-10**: `STRIPE_PAYMENT_LINK`를 실제 링크 `plink_1Ul5tYQdPAOXUKfI3nyLzPkl`로(이제 텍스트 변수가 아니라 Pages 비밀값으로 들어 있다), `STRIPE_SECRET_KEY`를 실제 모드 제한 키 `paddeck-thanks`(Checkout Sessions 읽기만, Philip이 입력)로 바꾸고 배포(`cbb4a778.paddeck.pages.dev`). 확인: 없는 `cs_live_…` 번호에 `/thanks`가 404(Stripe가 실제 키를 받아들임), `/`·`/en/` 200, `/stripe-webhook`은 값이 없어 503 "not configured". 이제 시험 결제 링크로는 키가 나오지 않는다. **남은 것**: 실제 결제 한 번으로 `pro` 키가 나오는지 확인(Managed Payments 아래에서도 `payment_link`·`payment_status`가 같게 오는지 포함), 사이트 Pro 카드의 구매 버튼은 2026-12-10에 달았다(Philip 결정: 실제 결제 확인 전에 먼저 공개. `site/index.html`·`site/en/index.html`의 "Pro 구매"/"Buy Pro", 배포 `474116c3.paddeck.pages.dev`). 옛 메모: 실제 모드 상품·Payment Link를 만들고 값을 바꾼 뒤 다시 배포. 원래 항목: Stripe 시험 모드로 한 번 결제해 `test` 키가 나오는지 본 뒤, 실제 키로 바꾼다.
 6. (2026-12-09: 사이트에 가격 구역 `#pricing`과 무료·Pro 질문을 넣고 배포했다. Pro 카드에는 아직 구매 버튼이 없고 "판매를 준비하고 있습니다"라고 적혀 있다. 실제 모드로 바꿀 때 그 문구를 구매 버튼으로 바꾼다. 무료 한도를 바꾸면 이 구역도 같이 고친다.) `site/index.html`과 `site/en/index.html`의 `BUY_URL`에 Payment Link 주소를 넣고, darimoa.com 제품 목록의 PadDeck 상태를 `soon` → `live`로 바꾼다.
+
+#### 키를 이메일로도 보내기 (2026-12-10, 코드만 있음 — 아직 배포·연결 안 됨)
+
+결제 페이지를 닫으면 키를 잃어버리므로, Stripe 웹훅이 결제 완료를 알리면 같은 키를 구매자 이메일로 보낸다. 코드는 `functions/stripe-webhook.js`(주소 `/stripe-webhook`): Stripe 서명 확인(5분 허용) → PadDeck Pro 결제 링크인지·결제됐는지 확인 → 키 서명(`thanks.js`의 `signKey`) → Cloudflare Email Sending REST API로 발송(한국어·영어 한 통, `/thanks` 다시 보기 링크 포함). 저장하는 것은 없다. 발송 실패는 500으로 답해 Stripe가 다시 시도한다. Pages Functions에는 `send_email` 바인딩이 없어서 REST API를 쓴다. 로컬 시험(가짜 알림, 서명 틀림·오래됨·다른 상품·미결제·메일 실패)은 통과했다.
+
+켜려면 남은 일:
+1. ~~Cloudflare Email Sending에 발송 도메인 `paddeck.darimoa.com` 등록~~ ✅ 2026-12-10 (Philip 승인, `npx wrangler email sending enable paddeck.darimoa.com`, 레코드 조회 확인) (darimoa.com 영역에 `cf-bounce.paddeck`·`cf-bounce._domainkey.paddeck`·`_dmarc.paddeck` 레코드가 생긴다. 사이트의 CNAME과 겹치지 않는다).
+2. Cloudflare API 토큰(권한 "Email Sending: Edit")을 만들어 Pages 설정에 `CF_EMAIL_TOKEN`(secret), 계정 ID를 `CF_ACCOUNT_ID`(text)로 넣는다. 보내는 주소를 바꾸려면 `MAIL_FROM`(기본 `keys@paddeck.darimoa.com`).
+3. 사이트 배포(함수 올리기) 후 Stripe → Developers → Webhooks에 `https://paddeck.darimoa.com/stripe-webhook`를 `checkout.session.completed`·`checkout.session.async_payment_succeeded` 이벤트로 등록하고, 서명 비밀값(`whsec_...`)을 `STRIPE_WEBHOOK_SECRET`(secret)에 넣고 다시 배포. 시험 모드와 실제 모드는 웹훅과 비밀값이 따로다.
+4. 확인할 것: Cloudflare 문서상 Workers 무료 요금제는 계정에 확인된 주소로만 보낼 수 있고, 아무 구매자에게나 보내려면 Workers Paid(월 3,000통 포함)가 필요하다. 이 계정의 요금제는 확인하지 않았다.
 
 팔기 전에 따로 필요한 것: 실행 파일 코드 서명(없으면 Windows 경고가 뜬다), ~~실행 파일을 올릴 곳~~(✅ 2026-12-09, R2 `paddeck-downloads` — "다운로드 파일 올리는 곳" 참고), 환불 정책·이용약관·개인정보 안내 페이지, 판매 명의와 세금 신고 방식(Finance, Legal & Administration 검토).
 
@@ -173,4 +183,4 @@ dotnet run --project src/PadDeck.DevHost # 가짜 동작으로 서버만 실행 
 - 영상은 `promo/storyboard.html`을 고친 뒤 `node promo/render.js <출력.mp4> <가로> <세로>`로 다시 만듭니다(Playwright, ffmpeg 필요).
 - 영문판: `site/en/index.html`(영문 화면 캡처는 `site/en/img/`), `site/paddeck-promo-vertical-en.mp4`, `site/paddeck-promo-wide-en.mp4`. 영문 영상은 명령 끝에 `en`을 붙여 만듭니다: `node promo/render.js <출력.mp4> <가로> <세로> en`. 영문 페이지의 `BUY_URL`은 따로 넣습니다.
 
-- 배포(2026-12-09): Cloudflare Pages 프로젝트 `paddeck`(운영 브랜치 `main`), 주소 https://paddeck.darimoa.com (기본 주소 paddeck.pages.dev). 다시 올릴 때는 저장소 루트에서 `npx wrangler pages deploy paddeck/site --project-name paddeck --branch main`. darimoa.com 제품 목록(Windows 프로그램)에도 '공개 준비 중'으로 실려 있습니다 — `BUY_URL`을 넣어 다운로드를 열면 `Projects/DariMoa_Site_Draft/src/content.mjs`의 PadDeck 항목 상태(`soon` → `live`)와 '다운로드는 준비 중' 문구도 같이 고칩니다.
+- 배포(2026-12-09): Cloudflare Pages 프로젝트 `paddeck`(운영 브랜치 `main`), 주소 https://paddeck.darimoa.com (기본 주소 paddeck.pages.dev). 다시 올릴 때는 저장소 루트에서 `npx wrangler pages deploy paddeck/site --project-name paddeck --branch main`. darimoa.com 제품 목록(Windows 프로그램)에도 실려 있습니다 — 2026-12-10에 다운로드를 열면서 `Projects/DariMoa_Site_Draft/src/content.mjs`의 PadDeck 항목을 `live`('운영 중')로 바꾸고 배포했습니다(워커 버전 `3338cb19`).
