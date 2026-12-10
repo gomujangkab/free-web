@@ -31,6 +31,14 @@ GitHub 저장소의 **Actions → PadDeck (Windows build)** 에서 가장 최근
 dotnet publish src/PadDeck.Windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
+### 다운로드 파일 올리는 곳 (2026-12-09 Philip 결정: Cloudflare R2)
+
+- 버킷 `paddeck-downloads`, 공개 주소 https://paddeck-dl.darimoa.com/PadDeck.exe (버킷에 연결한 사용자 도메인, 무료 구간). Cloudflare Pages는 파일당 25MB까지라 exe(약 89MB)를 못 올린다.
+- 2026-12-09에 올린 파일: 커밋 `92c48a4`의 GitHub 빌드(run 48400821686), SHA-256 `5fdeee9691bbb3b78713fce6638bb2b430e894a46763e6684a2bd664fe23f4fc`. 서명되지 않은 파일이다.
+- 새 버전 올리기(손으로): GitHub 빌드의 `PadDeck-windows-x64`를 받아서
+  `npx wrangler r2 object put paddeck-downloads/PadDeck.exe --file PadDeck.exe --content-type application/vnd.microsoft.portable-executable --content-disposition "attachment; filename=\"PadDeck.exe\"" --remote`
+- 사이트 버튼은 `site/index.html`, `site/en/index.html`의 `BUY_URL`이 이 주소를 가리킨다. 2026-12-10에 다운로드 버튼을 연 상태로 배포했다(Philip 승인). 서명이 없어서 버튼 아래에 "추가 정보 → 실행" 안내를 넣었다. 코드 서명은 Pro를 실제로 팔기 전에 붙인다(후보: Azure Artifact Signing 회사 명의, 안 되면 SSL.com OV + eSigner).
+
 ## 사용법
 
 1. PC에서 `PadDeck.exe` 를 실행합니다. 서명되지 않은 파일이라 "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 누릅니다.
@@ -132,7 +140,7 @@ node tools/license.mjs check <키>           # 키 내용과 서명 확인
 5. ✅ 2026-12-09 시험 결제 확인(Philip이 결제): 결제 후 `/thanks`가 200과 `test` 키를 냈고, 그 키는 `tools/license.mjs check`에서 우리 서명으로 확인됐다. **남은 것: 실제 모드로 바꾸기** — 실제 모드 상품·Payment Link를 만들고 `STRIPE_SECRET_KEY`, `STRIPE_PAYMENT_LINK`를 실제 값으로 바꾼 뒤 다시 배포. 원래 항목: Stripe 시험 모드로 한 번 결제해 `test` 키가 나오는지 본 뒤, 실제 키로 바꾼다.
 6. (2026-12-09: 사이트에 가격 구역 `#pricing`과 무료·Pro 질문을 넣고 배포했다. Pro 카드에는 아직 구매 버튼이 없고 "판매를 준비하고 있습니다"라고 적혀 있다. 실제 모드로 바꿀 때 그 문구를 구매 버튼으로 바꾼다. 무료 한도를 바꾸면 이 구역도 같이 고친다.) `site/index.html`과 `site/en/index.html`의 `BUY_URL`에 Payment Link 주소를 넣고, darimoa.com 제품 목록의 PadDeck 상태를 `soon` → `live`로 바꾼다.
 
-팔기 전에 따로 필요한 것: 실행 파일 코드 서명(없으면 Windows 경고가 뜬다), 실행 파일을 올릴 곳, 환불 정책·이용약관·개인정보 안내 페이지, 판매 명의와 세금 신고 방식(Finance, Legal & Administration 검토).
+팔기 전에 따로 필요한 것: 실행 파일 코드 서명(없으면 Windows 경고가 뜬다), ~~실행 파일을 올릴 곳~~(✅ 2026-12-09, R2 `paddeck-downloads` — "다운로드 파일 올리는 곳" 참고), 환불 정책·이용약관·개인정보 안내 페이지, 판매 명의와 세금 신고 방식(Finance, Legal & Administration 검토).
 
 ## 보안
 
