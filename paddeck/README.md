@@ -150,7 +150,7 @@ node tools/license.mjs check <키>           # 키 내용과 서명 확인
 3. 사이트 배포(함수 올리기) 후 Stripe → Developers → Webhooks에 `https://paddeck.darimoa.com/stripe-webhook`를 `checkout.session.completed`·`checkout.session.async_payment_succeeded` 이벤트로 등록하고, 서명 비밀값(`whsec_...`)을 `STRIPE_WEBHOOK_SECRET`(secret)에 넣고 다시 배포. 시험 모드와 실제 모드는 웹훅과 비밀값이 따로다.
 4. 확인할 것: Cloudflare 문서상 Workers 무료 요금제는 계정에 확인된 주소로만 보낼 수 있고, 아무 구매자에게나 보내려면 Workers Paid(월 3,000통 포함)가 필요하다. 이 계정의 요금제는 확인하지 않았다.
 
-팔기 전에 따로 필요한 것: 실행 파일 코드 서명(없으면 Windows 경고가 뜬다), ~~실행 파일을 올릴 곳~~(✅ 2026-12-09, R2 `paddeck-downloads` — "다운로드 파일 올리는 곳" 참고), 환불 정책·이용약관·개인정보 안내 페이지, 판매 명의와 세금 신고 방식(Finance, Legal & Administration 검토).
+팔기 전에 따로 필요한 것: 실행 파일 코드 서명(없으면 Windows 경고가 뜬다), ~~실행 파일을 올릴 곳~~(✅ 2026-12-09, R2 `paddeck-downloads` — "다운로드 파일 올리는 곳" 참고), ~~환불 정책·이용약관·개인정보 안내 페이지~~(✅ 2026-12-10 배포, 배포본 `47e5a611.paddeck.pages.dev`, Philip이 환불 14일·문의 주소 그대로 배포를 승인. `/refund`·`/terms`·`/privacy`와 `/en/`의 같은 세 주소가 200, 페이지 안 링크 확인. 법률 검토는 아직 받지 않았다: `site/refund.html`·`terms.html`·`privacy.html`과 `site/en/`의 같은 세 파일, 공통 스타일 `site/legal.css`, 두 첫 화면 하단과 Pro 카드에 링크. 초안에 넣은 값 — 환불 14일(제안값), 문의 `Dari@darimoa.com`, 판매자 표기 DariMoa LLC, 준거법 조항 없음. 법률 검토는 받지 않았다. Managed Payments 사실은 2026-12-10 Stripe 문서 기준: 고객에게는 Link가 판매자로 보이고, Link가 60일 안에 환불할 수 있으며, 자격 있는 환불 요청은 기본으로 자동 승인된다), 판매 명의와 세금 신고 방식(Finance, Legal & Administration 검토).
 
 ## 보안
 
